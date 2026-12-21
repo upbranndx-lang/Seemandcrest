@@ -625,17 +625,6 @@ function describe(pl) {
 
 /* ---------- jacket renderer ---------- */
 const VB = [40, 0, 420, 525];
-const G = {
-  bodyF: 'M204 78 Q250 104 296 78 L362 108 Q352 162 340 220 L344 468 L156 468 L160 220 Q148 162 138 108 Z',
-  bodyB: 'M204 74 Q250 84 296 74 L362 108 Q352 162 340 220 L344 468 L156 468 L160 220 Q148 162 138 108 Z',
-  bodyRF: 'M206 80 Q250 104 294 80 Q322 150 340 220 L344 468 L156 468 L160 220 Q178 150 206 80 Z',
-  bodyRB: 'M206 76 Q250 86 294 76 Q322 150 340 220 L344 468 L156 468 L160 220 Q178 150 206 76 Z',
-  sl: 'M138 108 Q112 116 102 152 L78 436 L126 446 L152 270 L160 220 Q148 162 138 108 Z',
-  slR: 'M206 80 Q172 92 138 108 Q112 116 102 152 L78 436 L126 446 L152 270 L160 220 Q178 150 206 80 Z',
-  slRB: 'M206 76 Q172 90 138 108 Q112 116 102 152 L78 436 L126 446 L152 270 L160 220 Q178 150 206 76 Z',
-  cuffT: [[78, 436], [126, 446]], cuffB: [[75, 482], [123, 490]],
-  waistT: [[156, 468], [250, 474], [344, 468]], waistB: [[160, 506], [250, 512], [340, 506]],
-};
 const FX = {
   felt: { f: 'felt', op: 0.78 }, grain: { f: 'grain', op: 0.9, sheen: 0.62 }, lamb: { f: 'lamb', op: 0.72, sheen: 0.5 },
   faux: { f: 'lamb', op: 0.42, sheen: 0.72 }, fleece: { f: 'fleece', op: 0.82 }, satin: { sheen: 1, satin: 1 },
@@ -649,14 +638,65 @@ const KNIT_BANDS = {
   'Two Lines with Border Knit': [[0.17, 0.24, 'b'], [0.24, 0.38, 'l'], [0.38, 0.45, 'b'], [0.49, 0.56, 'b'], [0.56, 0.7, 'l'], [0.7, 0.77, 'b']],
 };
 let uid = 0;
+const R3 = (n) => Math.round(n * 1000) / 1000;
 const mir = (d) => { let x = true; return d.replace(/[A-Za-z]|-?\d*\.?\d+/g, (t) => { if (/[A-Za-z]/.test(t)) { x = true; return t; } const v = x ? R1(500 - parseFloat(t)) : t; x = !x; return String(v); }); };
 const MX = (pts) => pts.map(([x, y]) => [500 - x, y]);
-const poly = (pts) => 'M' + pts.map((q) => R1(q[0]) + ' ' + R1(q[1])).join(' L') + ' Z';
+const f2 = (q) => R1(q[0]) + ' ' + R1(q[1]);
+const opn = (pts) => 'M' + pts.map(f2).join(' L');
+const poly = (pts) => opn(pts) + ' Z';
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const band = (top, bot, t1 = 0, t2 = 1) => poly([...top.map((q, i) => lerp(q, bot[i], t1)), ...top.map((q, i) => lerp(q, bot[i], t2)).reverse()]);
 const line = (d, c, w, extra = '', cap = 'round') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="${cap}"${extra}/>`;
 const stitchCol = (c) => (lum(c) > 0.55 ? shade(c, -70) : shade(c, 80));
 const stitch = (d, c) => line(d, stitchCol(c), 1.05, ' stroke-dasharray="2.4 2.1" stroke-opacity=".72"');
+
+/* geometry: left half as cubic segments [c1, c2, end] (null controls = straight), mirrored for the right */
+const bez = (a, b, c, d, t) => { const u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; return [0, 1].map((i) => k[0] * a[i] + k[1] * b[i] + k[2] * c[i] + k[3] * d[i]); };
+const arc3 = (a, m, b, n = 12) => { const q = [2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2]; return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * a[0] + 2 * u * t * q[0] + t * t * b[0], u * u * a[1] + 2 * u * t * q[1] + t * t * b[1]]; }); };
+const segD = (segs) => segs.map(([a, b, q]) => (a ? ` C${f2(a)} ${f2(b)} ${f2(q)}` : ` L${f2(q)}`)).join('');
+const flip = (q) => q && [500 - q[0], q[1]];
+const revS = (start, segs) => { const pts = [start, ...segs.map((x) => x[2])]; return segs.map((x, i) => [x[1], x[0], pts[i]]).reverse(); };
+const symD = (start, segs) => `M${f2(start)}${segD(segs)}${segD(revS(start, segs).map((x) => x.map(flip)))} Z`;
+const samp = (start, segs, n = 12) => { const out = [start]; let a = start; for (const [b, c, d] of segs) { for (let i = 1; i <= n; i++) out.push(b ? bez(a, b, c, d, i / n) : lerp(a, d, i / n)); a = d; } return out; };
+const xAt = (pts, y) => { for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; if (y0 !== y1 && (y - y0) * (y - y1) <= 0) return x0 + (x1 - x0) * (y - y0) / (y1 - y0); } return pts[pts.length - 1][0]; };
+const plen = (pts) => pts.reduce((L, q, i) => L + (i ? Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0), 0);
+const atL = (pts, u) => { const T = plen(pts) * Math.max(0, Math.min(1, u)); let L = 0; for (let i = 1; i < pts.length; i++) { const s = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (L + s >= T) return lerp(pts[i - 1], pts[i], s ? (T - L) / s : 0); L += s; } return pts[pts.length - 1]; };
+const offs = (pts, o) => pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [q[0] - dy / L * o, q[1] + dx / L * o]; });
+
+const GEO = {
+  nF: [[[240, 100], [228, 96], [220, 86]], [[215, 80], [212, 76], [210, 72]]],
+  nB: [[[238, 66], [227, 67], [220, 68]], [[215, 69], [212, 69.6], [210, 70]]],
+  shF: [[[180, 79], [161, 88], [146, 98]]], shB: [[[180, 77], [161, 87], [146, 98]]],
+  arm: [[[150, 130], [158, 178], [168, 206]]],
+  rgF: [[[200, 112], [178, 160], [168, 206]]], rgB: [[[198, 98], [178, 158], [168, 206]]],
+  side: [[[162, 280], [154, 372], [156, 416]], [[158, 440], [166, 450], [178, 454]], [null, null, [250, 461]]],
+  out: [[[124, 101], [106, 126], [102, 174]], [[98, 238], [90, 330], [88, 392]], [[87, 416], [90, 430], [98, 438]]],
+  inn: [[[144, 436], [147, 422], [147, 402]], [[148, 346], [152, 292], [157, 262]], [[161, 240], [165, 222], [168, 206]]],
+};
+const SP = [146, 98], RF = [220, 86], RB = [220, 68];
+const ARMD = segD(GEO.out) + ' L136 444' + segD(GEO.inn);
+const BODY = {
+  f: [symD([250, 100], [...GEO.nF, ...GEO.shF, ...GEO.arm, ...GEO.side]), symD([250, 100], [GEO.nF[0], ...GEO.rgF, ...GEO.side])],
+  b: [symD([250, 66], [...GEO.nB, ...GEO.shB, ...GEO.arm, ...GEO.side]), symD([250, 66], [GEO.nB[0], ...GEO.rgB, ...GEO.side])],
+};
+const SLV = {
+  f: [`M146 98${ARMD}${segD(revS(SP, GEO.arm))} Z`, `M220 86${segD([GEO.nF[1], ...GEO.shF])}${ARMD}${segD(revS(RF, GEO.rgF))} Z`],
+  b: [`M146 98${ARMD}${segD(revS(SP, GEO.arm))} Z`, `M220 68${segD([GEO.nB[1], ...GEO.shB])}${ARMD}${segD(revS(RB, GEO.rgB))} Z`],
+};
+const SEAM = { arm: `M146 98${segD(GEO.arm)}`, shF: `M210 72${segD(GEO.shF)}`, shB: `M210 70${segD(GEO.shB)}`, rgF: `M220 86${segD(GEO.rgF)}`, rgB: `M220 68${segD(GEO.rgB)}` };
+const OUTP = samp(SP, GEO.out), INNP = samp([136, 444], GEO.inn);
+const CUFF = { t: arc3([98, 438], [117, 443.5], [136, 444], 8), b: arc3([100, 487], [117, 492], [134, 490], 8) };
+const WAIST = { t: arc3([176, 452], [250, 459], [324, 452], 30), b: arc3([180, 501], [250, 507], [320, 501], 30) };
+const FOLD = {
+  f: ['M170 214 C182 228 192 240 204 254', 'M167 236 C176 254 184 270 190 292', 'M160 366 C167 388 172 406 176 426', 'M188 451 C189 440 191 428 195 414', 'M208 456 C208 445 209 434 212 422', 'M228 458 C228 449 229 440 231 431'],
+  b: ['M172 214 C186 232 196 250 202 272', 'M178 132 C196 152 208 178 212 208', 'M160 366 C167 388 172 406 176 426', 'M186 451 C187 440 189 428 193 414', 'M206 456 C206 445 207 434 210 422', 'M230 458 C230 448 231 438 233 428'],
+  s: ['M116 128 C126 134 136 139 146 142', 'M151 282 C142 290 132 295 120 297', 'M151 303 C143 310 134 314 123 316', 'M93 400 C100 405 108 407 117 406', 'M119 413 C128 416 137 414 146 409', 'M92 422 C101 427 110 428 120 426', 'M124 431 C130 433 136 433 142 430', 'M106 214 C102 250 100 280 99 300'],
+};
+const HL = { b: 'M206 116 C199 220 197 320 199 424', b2: 'M228 128 C226 230 226 330 228 432', s: 'M124 120 C112 200 104 300 101 424', s2: 'M140 170 C136 250 132 330 130 410' };
+const AO = {
+  arm: 'M168 206 C165 222 161 240 157 262 C152 292 148 346 147 402 C147 422 144 436 136 444',
+  f: 'M210 72 C212 76 215 80 220 86 C228 96 240 100 250 100', b: 'M210 70 C220 68 236 66 250 66',
+};
 
 function defs(p) {
   const nf = (id, f, o, k, seed) => {
@@ -665,103 +705,123 @@ function defs(p) {
   };
   const lf = (id, f, ss) => `<filter id="${p}-${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${f}" numOctaves="3" seed="4"/><feDiffuseLighting surfaceScale="${ss}" lighting-color="#fff" diffuseConstant="1"><feDistantLight azimuth="225" elevation="50"/></feDiffuseLighting><feComponentTransfer><feFuncR type="linear" slope="1.4" intercept="-.58"/><feFuncG type="linear" slope="1.4" intercept="-.58"/><feFuncB type="linear" slope="1.4" intercept="-.58"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer><feComposite in2="SourceAlpha" operator="in"/></filter>`;
   const lg = (id, stops, v) => `<linearGradient id="${p}-${id}" x1="0" y1="0" x2="${v ? 0 : 1}" y2="${v ? 1 : 0}">${stops.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`;
+  const rg = (id, cx, cy, r, stops) => `<radialGradient id="${p}-${id}" cx="${cx}" cy="${cy}" r="${r}">${stops.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</radialGradient>`;
+  const bl = (id, sd) => `<filter id="${p}-${id}" filterUnits="userSpaceOnUse" x="-40" y="-60" width="580" height="660"><feGaussianBlur stdDeviation="${sd}"/></filter>`;
   const W = '#fff', K = '#000';
   return `<defs>${nf('felt', 0.95, 3, 2.4, 7)}${nf('fleece', 0.42, 2, 1.7, 3)}${nf('fine', 1.8, 1, 1.4, 5)}${lf('grain', 0.6, 2.2)}${lf('lamb', 1.1, 1.2)}
 <filter id="${p}-chen" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="9" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2.2" xChannelSelector="R" yChannelSelector="G"/></filter>
 <filter id="${p}-ds" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.1" flood-color="#000" flood-opacity=".45"/></filter>
+${bl('b1', 1)}${bl('b3', 3)}${bl('b6', 6)}${bl('b10', 10)}
 <pattern id="${p}-twill" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="5" height="5" fill="#808080"/><rect width="2" height="5" fill="#ababab"/><rect x="2.8" width=".8" height="5" fill="#555"/></pattern>
 <pattern id="${p}-rip" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#808080"/><path d="M0 .5H12M.5 0V12" stroke="#b0b0b0" stroke-width="1"/></pattern>
-<pattern id="${p}-rib" width="2.6" height="8" patternUnits="userSpaceOnUse"><rect width="1.15" height="8" fill="rgba(0,0,0,.32)"/><rect x="1.35" width=".65" height="8" fill="rgba(255,255,255,.24)"/></pattern>
-<filter id="${p}-ao" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2"/></filter>
 <pattern id="${p}-quilt" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H22M0 0V22" stroke="rgba(0,0,0,.32)" stroke-width="1.8"/><path d="M1.6 1.6H22M1.6 1.6V22" stroke="rgba(255,255,255,.14)" stroke-width="1"/></pattern>
 <pattern id="${p}-emb" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="1.4" height="3" fill="rgba(0,0,0,.22)"/></pattern>
-${lg('shb', [[0, W, 0.26], [0.22, W, 0.05], [0.58, K, 0.08], [1, K, 0.42]])}${lg('shs', [[0, W, 0.32], [0.34, W, 0.02], [1, K, 0.4]])}${lg('shp', [[0, K, 0.1], [0.4, K, 0.02], [1, K, 0.24]])}${lg('shw', [[0, W, 0.16], [0.45, K, 0.02], [1, K, 0.22]])}
-${lg('hl', [[0, W, 0.2], [0.34, W, 0]], 1)}${lg('form', [[0, W, 0.2], [0.42, K, 0], [1, K, 0.28]], 1)}${lg('knitsh', [[0, K, 0.22], [0.45, K, 0], [1, K, 0.32]], 1)}${lg('hoodsh', [[0, K, 0.55], [0.7, K, 0.06]], 1)}
+${lg('shp', [[0, K, 0.1], [0.4, K, 0.02], [1, K, 0.24]])}${lg('shw', [[0, W, 0.16], [0.45, K, 0.02], [1, K, 0.22]])}
+${lg('hl', [[0, W, 0.2], [0.34, W, 0]], 1)}${lg('form', [[0, W, 0.14], [0.42, K, 0], [1, K, 0.22]], 1)}${lg('knitsh', [[0, W, 0.08], [0.18, K, 0], [0.6, K, 0.06], [1, K, 0.34]], 1)}
+${lg('vg', [[0, W, 0.1], [0.22, W, 0], [0.7, K, 0], [1, K, 0.18]], 1)}${lg('inner', [[0, K, 0.12], [0.55, K, 0.34], [1, K, 0.6]], 1)}
 ${lg('sheenb', [[0, W, 0], [0.22, W, 0.5], [0.34, W, 0], [0.62, W, 0], [0.74, W, 0.3], [0.86, W, 0]])}${lg('sheens', [[0, W, 0], [0.3, W, 0.55], [0.46, W, 0]])}
 ${lg('satinb', [[0, W, 0], [0.14, W, 0.7], [0.24, W, 0], [0.42, W, 0.25], [0.5, W, 0], [0.68, W, 0.55], [0.8, W, 0], [1, W, 0.2]])}${lg('satins', [[0, W, 0], [0.25, W, 0.75], [0.4, W, 0], [0.7, W, 0.35], [0.85, W, 0]])}
-${lg('metal', [[0, W, 0.9], [0.45, W, 0.1], [0.55, K, 0.2], [1, W, 0.5]], 1)}</defs>`;
+${lg('metal', [[0, W, 0.9], [0.45, W, 0.1], [0.55, K, 0.2], [1, W, 0.5]], 1)}
+${rg('dome', 0.38, 0.32, 0.75, [[0, W, 0.65], [0.45, W, 0.06], [0.8, K, 0.12], [1, K, 0.42]])}${rg('cav', 0.5, 0.32, 0.72, [[0, K, 0.52], [0.55, K, 0.24], [1, K, 0.04]])}</defs>`;
 }
-const KIND = { b: ['shb', 'sheenb', 'satinb', 1], s: ['shs', 'sheens', 'satins', 0], p: ['shp', 'sheens', 'satins', 0], w: ['shw', 'sheenb', 'satinb', 1] };
 function fab(d, col, mat, p, kind = 'b') {
-  const fx = FX[MAT[mat].fx], [sh, sn, st, hl] = KIND[kind];
+  const fx = FX[MAT[mat].fx];
   let h = `<path d="${d}" fill="${col}"/>`;
   if (fx.f) h += `<path d="${d}" fill="#000" filter="url(#${p}-${fx.f})" style="mix-blend-mode:overlay;opacity:calc(var(--tex,1)*${fx.op})"/>`;
   if (fx.pat) h += `<path d="${d}" fill="url(#${p}-${fx.pat})" style="mix-blend-mode:overlay;opacity:calc(var(--tex,1)*${fx.op})"/>`;
   if (lum(col) < 0.12 && (fx.f || fx.pat)) h += `<path d="${d}" fill="#000" filter="url(#${p}-${fx.f || 'fine'})" style="mix-blend-mode:screen;opacity:calc(var(--tex,1)*.12)"/>`;
-  if (fx.sheen) h += `<path d="${d}" fill="url(#${p}-${fx.satin ? st : sn})" style="opacity:calc(var(--tex,1)*${fx.sheen})"/>`;
-  h += `<path d="${d}" fill="url(#${p}-${sh})"/>`;
-  h += `<path d="${d}" fill="url(#${p}-form)"/>`;
-  if (hl) h += `<path d="${d}" fill="url(#${p}-hl)"/>`;
+  if (kind === 'p' || kind === 'w') {
+    const w = kind === 'w';
+    if (fx.sheen) h += `<path d="${d}" fill="url(#${p}-${fx.satin ? (w ? 'satinb' : 'satins') : (w ? 'sheenb' : 'sheens')})" style="opacity:calc(var(--tex,1)*${fx.sheen})"/>`;
+    h += `<path d="${d}" fill="url(#${p}-${w ? 'shw' : 'shp'})"/><path d="${d}" fill="url(#${p}-form)"/>`;
+    if (w) h += `<path d="${d}" fill="url(#${p}-hl)"/>`;
+  }
   return h;
 }
-function contact(p, back) {
-  const arm = back ? 'M158 160 Q148 230 156 310' : 'M156 168 Q146 230 154 320';
-  const neck = back ? 'M196 86 Q250 74 304 86' : 'M188 118 Q250 104 312 118';
-  return [arm, mir(arm), neck].map((d) => `<path d="${d}" fill="none" stroke="#000" stroke-width="16" stroke-linecap="round" filter="url(#${p}-ao)" opacity=".3"/>`).join('');
+/* soft volume: edge falloff, contact shadows, folds and highlights, all clipped to the part */
+function vol(d, p, o) {
+  const id = `${p}v${++arcN}`, M2 = (list) => (list || []).flatMap((x) => (o.sym ? [x, mir(x)] : [x])), k = o.fo || 1;
+  const st = (x, c, w, a, extra = '') => `<path d="${x}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${R3(a)}" stroke-linecap="round"${extra}/>`;
+  const folds = M2(o.folds), g = (f, inner) => (inner ? `<g filter="url(#${p}-${f})">${inner}</g>` : '');
+  let h = `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})"><path d="${d}" fill="url(#${p}-vg)"/>`;
+  h += g('b6', st(d, '#000', o.edge || 20, o.eo ?? 0.36) + M2(o.ao).map((x) => st(x, '#000', o.aw || 14, o.ae ?? 0.38)).join(''));
+  h += g('b3', folds.map((x) => st(x, '#000', 9, 0.1 * k) + st(x, '#fff', 4, 0.1 * k, ' transform="translate(2.2 2.4)"')).join(''));
+  h += g('b1', folds.map((x) => st(x, '#000', 1.6, 0.2 * k)).join(''));
+  h += g('b10', M2(o.hl).map((x) => st(x, '#fff', o.hw || 24, o.ho ?? 0.08)).join(''));
+  if (o.so) h += `<g filter="url(#${p}-b3)" style="opacity:calc(var(--tex,1)*${R3(o.so)})">${M2(o.spec).map((x) => st(x, '#fff', o.sw || 5, 1)).join('')}</g>`;
+  return h + '</g>';
 }
-function knit(top, bot, s, p, dk = 0) {
-  const c = s.c, d = band(top, bot);
+const fxOf = (mat) => FX[MAT[mat].fx];
+function bodyVol(s, p, d, back) {
+  const fx = fxOf(s.body), sh = fx.sheen || 0;
+  return vol(d, p, { sym: 1, edge: 26, eo: 0.4, ao: [AO.arm, AO[back ? 'b' : 'f']], folds: FOLD[back ? 'b' : 'f'], fo: 1 + sh * 0.5, hl: [HL.b], hw: 30, ho: 0.08, spec: fx.satin ? [HL.b, HL.b2] : [HL.b], so: sh * (fx.satin ? 0.6 : 0.4), sw: fx.satin ? 9 : 5 });
+}
+function sleeveVol(s, p, d, m) {
+  const M = (x) => (m ? mir(x) : x), fx = fxOf(s.sleeves), sh = fx.sheen || 0;
+  return vol(d, p, { edge: 18, eo: 0.34, folds: FOLD.s.map(M), fo: 1 + sh * 0.5, hl: [M(HL.s)], hw: 14, ho: 0.14, spec: fx.satin ? [M(HL.s), M(HL.s2)] : [M(HL.s)], so: sh * (fx.satin ? 0.7 : 0.5), sw: fx.satin ? 7 : 4 });
+}
+function knit(top, bot, s, p, dk = 0, o = {}) {
+  const c = s.c, d = poly([...top, ...bot.slice().reverse()]);
   let h = `<path d="${d}" fill="${shade(c.knitBase, dk)}"/>`;
-  for (const [a, b, t] of KNIT_BANDS[s.knit]) h += `<path d="${band(top, bot, a, b)}" fill="${shade(t === 'l' ? c.knitLines : c.knitBorder, dk)}"/>`;
-  return h + `<path d="${d}" fill="url(#${p}-rib)" style="opacity:calc(.35 + var(--tex,1)*.65)"/><path d="${d}" fill="url(#${p}-knitsh)"/>`;
+  for (const [a, b, t] of KNIT_BANDS[o.plain ? 'Plain Knit' : s.knit]) h += `<path d="${band(top, bot, a, b)}" fill="${shade(t === 'l' ? c.knitLines : c.knitBorder, dk)}"/>`;
+  const n = Math.max(6, Math.round(Math.max(plen(top), plen(bot)) / 2.7));
+  let a = '', b = '';
+  for (let i = 0; i <= n; i++) { const u = i / n, v = (i + 0.45) / n; a += `M${f2(atL(top, u))}L${f2(atL(bot, u))}`; if (i < n) b += `M${f2(atL(top, v))}L${f2(atL(bot, v))}`; }
+  h += `<g style="opacity:calc(.35 + var(--tex,1)*.65)"><path d="${a}" stroke="#000" stroke-opacity=".3" stroke-width="1.05" fill="none"/><path d="${b}" stroke="#fff" stroke-opacity=".17" stroke-width=".7" fill="none"/></g>`;
+  h += `<path d="${d}" fill="url(#${p}-${o.sh || 'knitsh'})"/>`;
+  if (o.top) { const id = `${p}k${++arcN}`; h += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})"><path d="${opn(top)}" fill="none" stroke="#000" stroke-width="7" stroke-opacity=".42" filter="url(#${p}-b3)"/></g>`; }
+  return h + `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".2" stroke-width=".8"/>`;
 }
-const sox = (y) => 102 + (y - 152) * (78 - 102) / (436 - 152);
-const six = (y) => (y < 270 ? 160 + (y - 220) * (152 - 160) / 50 : 152 + (y - 270) * (126 - 152) / (446 - 270));
-const sleeveBand = (y1, y2) => [[sox(y1), y1], [six(y1 + 8), y1 + 8], [six(y2 + 8), y2 + 8], [sox(y2), y2]];
+const stripeD = (y1, y2, MP) => { const t = (y) => { const a = [xAt(OUTP, y), y], b = [xAt(INNP, y + 5), y + 5]; return arc3(a, [(a[0] + b[0]) / 2, y + 4.6], b, 6); }; return poly(MP([...t(y1), ...t(y2).reverse()])); };
 function sleeve(s, p, d, m) {
-  const c = s.c, M = (x) => (m ? mir(x) : x), MP = (x) => (m ? MX(x) : x);
+  const c = s.c, MP = (x) => (m ? MX(x) : x);
   let h = fab(d, c.sleeves, s.sleeves, p, 's');
-  h += ['M98 300 Q114 308 136 302', 'M92 362 Q108 368 130 362'].map((x) => line(M(x), 'rgba(0,0,0,.16)', 2.6) + line(M(x), 'rgba(255,255,255,.06)', 1.6, ' transform="translate(0 2)"')).join('');
-  if (s.sleeveStripe) h += [[368, 379], [388, 399]].map(([a, b]) => `<path d="${poly(MP(sleeveBand(a, b)))}" fill="${c.stripe}"/>`).join('');
-  const T = MP(G.cuffT), B = MP(G.cuffB);
+  if (s.sleeveStripe) h += [[344, 355], [364, 375]].map(([a, b]) => `<path d="${stripeD(a, b, MP)}" fill="${c.stripe}"/>`).join('');
+  h += sleeveVol(s, p, d, m);
+  const T = MP(CUFF.t), B = MP(CUFF.b);
   if (s.cuff === 'Pro Cuff') {
-    const mt = T.map((q, i) => lerp(q, B[i], 0.55));
-    h += fab(band(T, mt), c.sleeves, s.sleeves, p, 'p') + stitch(poly(T.map((q, i) => lerp(q, B[i], 0.08))).replace(' Z', ''), c.sleeves) + knit(mt, B, { ...s, knit: 'Plain Knit' }, p);
-  } else h += knit(T, B, s, p);
+    const mt = T.map((q, i) => lerp(q, B[i], 0.5));
+    h += fab(band(T, mt), c.sleeves, s.sleeves, p, 'p') + stitch(opn(T.map((q, i) => lerp(q, B[i], 0.1))), c.sleeves) + knit(mt, B, s, p, 0, { plain: 1, top: 1 });
+  } else h += knit(T, B, s, p, 0, { top: 1 });
   return h;
-}
-function folds(back) {
-  const f = (d) => line(d, 'rgba(0,0,0,.16)', 3) + line(d, 'rgba(255,255,255,.06)', 2, ' transform="translate(1.6 1.6)"');
-  const list = back ? ['M168 240 Q186 256 190 282', 'M172 430 Q196 448 222 452'] : ['M166 236 Q180 252 182 276', 'M168 420 Q190 440 212 446', 'M194 300 Q198 330 196 360'];
-  return list.map((d) => f(d) + f(mir(d))).join('');
 }
 function seams(s, back) {
   const c = s.c, rag = s.sleeveStyle === 'Raglan';
-  const n = back ? 76 : 80;
-  const seam = rag ? `M206 ${n} Q178 150 160 220` : 'M138 108 Q148 162 160 220';
-  let h = [seam, mir(seam)].map((d) => line(d, 'rgba(0,0,0,.28)', 1.2) + stitch(d, rag ? c.sleeves : c.body)).join('');
-  h += stitch('M158 463 L342 463', c.body);
-  if (s.shoulderPiping) { const d = rag ? seam : `M${back ? '204 74' : '204 78'} L138 108`; h += line(d, c.piping, 2.6) + line(mir(d), c.piping, 2.6); }
+  const seam = rag ? SEAM[back ? 'rgB' : 'rgF'] : SEAM.arm, sh = SEAM[back ? 'shB' : 'shF'], dx = rag ? -2.2 : 2.2;
+  const one = (d, m) => line(d, '#000', 1.3, ' stroke-opacity=".32"') + line(d, '#fff', 0.9, ` stroke-opacity=".12" transform="translate(${m ? -1.2 : 1.2} 0)"`) + `<g transform="translate(${m ? -dx : dx} 0)">${stitch(d, rag ? c.sleeves : c.body)}</g>`;
+  let h = one(seam, false) + one(mir(seam), true);
+  if (!rag) h += line(sh, '#000', 1, ' stroke-opacity=".16"') + line(mir(sh), '#000', 1, ' stroke-opacity=".16"');
+  h += stitch(opn(WAIST.t.map(([x, y]) => [x, y - 3.5])), c.body);
+  if (s.shoulderPiping) { const d = rag ? seam : sh; h += line(d, c.piping, 2.6) + line(mir(d), c.piping, 2.6); }
   return h;
 }
 function inserts(s, p, back) {
   if (s.inserts === 'None') return '';
-  const rag = s.sleeveStyle === 'Raglan', ny = back ? 76 : 78;
-  const A = rag ? [206, ny + 2] : [204, ny], B = rag ? [160, 220] : [138, 108];
-  const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy);
-  const nx = rag ? -dy / L : -dy / L * -1, nyv = rag ? dx / L : dx / L * -1;
-  const strip = (o1, o2) => [[A[0] + nx * o1, A[1] + nyv * o1], [B[0] + nx * o1, B[1] + nyv * o1], [B[0] + nx * o2, B[1] + nyv * o2], [A[0] + nx * o2, A[1] + nyv * o2]];
-  const bands = s.inserts === 'Single' ? [[2, 13]] : [[1.5, 6.5], [10, 15]];
-  return bands.map(([a, b]) => { const q = strip(rag ? -a : a, rag ? -b : b); return fab(poly(q), s.c.inserts, s.sleeves, p, 'p') + fab(poly(MX(q)), s.c.inserts, s.sleeves, p, 'p'); }).join('');
+  const rag = s.sleeveStyle === 'Raglan', sg = rag ? 1 : -1;
+  const base = rag ? samp(back ? RB : RF, GEO[back ? 'rgB' : 'rgF'], 16) : samp(back ? [210, 70] : [210, 72], GEO[back ? 'shB' : 'shF'], 16);
+  const bands = s.inserts === 'Single' ? [[2, 12]] : [[1.5, 6], [9.5, 14]];
+  return bands.map(([a, b]) => { const q = [...offs(base, a * sg), ...offs(base, b * sg).reverse()]; return [q, MX(q)].map((x) => fab(poly(x), s.c.inserts, s.sleeves, p, 'p') + line(poly(x), '#000', 0.8, ' stroke-opacity=".22"')).join(''); }).join('');
 }
-function snap(x, y, col, p, r = 6.4) {
-  return `<ellipse cx="${x}" cy="${y + 1.6}" rx="${r}" ry="${r * 0.8}" fill="rgba(0,0,0,.3)"/><circle cx="${x}" cy="${y}" r="${r}" fill="${col}"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#${p}-metal)" opacity=".5"/><circle cx="${x}" cy="${y}" r="${r * 0.5}" fill="none" stroke="${shade(col, -70)}" stroke-opacity=".5" stroke-width="1.1"/><circle cx="${x - r * 0.3}" cy="${y - r * 0.32}" r="${r * 0.22}" fill="#fff" opacity=".7"/>`;
+function snap(x, y, col, p, r = 6) {
+  const hx = R1(x - r * 0.32), hy = R1(y - r * 0.36);
+  return `<circle cx="${R1(x + 0.6)}" cy="${R1(y + 1.8)}" r="${R1(r + 0.6)}" fill="#000" opacity=".38" filter="url(#${p}-b1)"/><circle cx="${x}" cy="${y}" r="${r}" fill="${col}"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#${p}-dome)"/><circle cx="${x}" cy="${y}" r="${R1(r - 0.7)}" fill="none" stroke="${shade(col, -60)}" stroke-opacity=".5" stroke-width=".9"/><circle cx="${x}" cy="${y}" r="${R1(r * 0.42)}" fill="none" stroke="${shade(col, -50)}" stroke-opacity=".32" stroke-width=".8"/><ellipse cx="${hx}" cy="${hy}" rx="${R1(r * 0.3)}" ry="${R1(r * 0.2)}" fill="#fff" opacity=".75" transform="rotate(-30 ${hx} ${hy})"/>`;
 }
-const SNAPS = [128, 186, 244, 302, 360, 418];
-function zipper(d, s, p, w = 7) { return line(d, shade(s.c.body, -45), w) + line(d, s.c.zip, w * 0.52, ' stroke-dasharray="1.6 1.4"', 'butt'); }
-function pull(x, y, rot, s, p) { return `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-3.2" y="0" width="6.4" height="15" rx="2.4" fill="${s.c.zip}"/><rect x="-3.2" y="0" width="6.4" height="15" rx="2.4" fill="url(#${p}-metal)" opacity=".55"/><rect x="-1.2" y="9" width="2.4" height="4" rx="1" fill="rgba(0,0,0,.35)"/></g>`; }
+const SNAPS = [130, 186, 242, 298, 354, 410];
+function zipper(d, s, p, w = 7) { return line(d, '#000', w + 2, ` stroke-opacity=".22" filter="url(#${p}-b1)"`) + line(d, shade(s.c.body, -38), w) + line(d, s.c.zip, w * 0.56, ' stroke-dasharray="1.5 1.3"', 'butt') + line(d, '#fff', w * 0.18, ' stroke-opacity=".35" stroke-dasharray="1.5 1.3"', 'butt'); }
+function pull(x, y, rot, s, p) { return `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-3" y="1.5" width="6.4" height="15" rx="2.4" fill="#000" opacity=".3" filter="url(#${p}-b1)"/><rect x="-3.2" y="0" width="6.4" height="15" rx="2.4" fill="${s.c.zip}"/><rect x="-3.2" y="0" width="6.4" height="15" rx="2.4" fill="url(#${p}-metal)" opacity=".55"/><rect x="-1.2" y="9" width="2.4" height="4" rx="1" fill="rgba(0,0,0,.35)"/></g>`; }
 function closure(s, p) {
   const c = s.c;
   if (s.flap) {
-    return zipper('M250 101 L250 468', s, p, 6) + fab('M246 101 L263 103 L263 468 L246 468 Z', c.body, s.body, p, 'p') + line('M246 102 L246 468', 'rgba(0,0,0,.35)', 1.4) + stitch('M259 106 L259 464', c.body) + SNAPS.map((y) => snap(254.5, y, c.buttons, p)).join('');
+    const f = 'M246 101 L263 103 L263 458 L246 458 Z';
+    return zipper('M250 101 L250 505', s, p, 6) + `<path d="${f}" fill="#000" opacity=".4" transform="translate(2.5 0)" filter="url(#${p}-b1)"/>` + fab(f, c.body, s.body, p, 'p') + line('M246 102 L246 458', 'rgba(0,0,0,.35)', 1.3) + stitch('M259 106 L259 454', c.body) + SNAPS.map((y) => snap(254.5, y, c.buttons, p)).join('');
   }
-  if (s.closure === 'Zipper') return zipper('M250 101 L250 468', s, p) + pull(250, 103, 0, s, p);
-  return line('M250 101 L250 468', 'rgba(0,0,0,.32)', 1.2) + SNAPS.map((y) => snap(250, y, c.buttons, p)).join('');
+  if (s.closure === 'Zipper') return zipper('M250 101 L250 505', s, p) + pull(250, 103, 0, s, p);
+  return line('M251.5 101 L251.5 505', '#000', 4, ` stroke-opacity=".2" filter="url(#${p}-b1)"`) + line('M250 101 L250 505', 'rgba(0,0,0,.38)', 1.2) + stitch('M244 104 L244 454', c.body) + SNAPS.map((y) => snap(250, y, c.buttons, p)).join('') + snap(250, 481, c.buttons, p, 5.4);
 }
 function pocket(s, p, m) {
   const c = s.c, M = (d) => (m ? mir(d) : d), pc = c.pockets, pip = s.pocketPiping ? c.piping : '';
-  const welt = (d) => fab(M(d), pc, s.sleeves, p, 'p') + stitch(M(d).replace(' Z', ''), pc);
-  const open = (d) => line(M(d), 'rgba(0,0,0,.45)', 1.6);
+  const welt = (d) => `<path d="${M(d)}" fill="#000" opacity=".35" transform="translate(${m ? -1.2 : 1.2} 2)" filter="url(#${p}-b1)"/>` + fab(M(d), pc, s.sleeves, p, 'p') + stitch(M(d).replace(' Z', ''), pc);
+  const open = (d) => line(M(d), 'rgba(0,0,0,.5)', 1.8) + line(M(d), '#fff', 0.8, ' stroke-opacity=".14" transform="translate(0 1.4)"');
   const pp = (d) => (pip ? line(M(d), pip, 2.6) : '');
   switch (s.pockets) {
     case 'Flap Pockets': return open('M170 330 L218 330') + welt('M168 326 L220 326 L220 350 Q194 360 168 350 Z') + pp('M168 350 Q194 360 220 350') + snap(m ? 306 : 194, 349, c.buttons, p, 4.6);
@@ -775,66 +835,82 @@ function pocket(s, p, m) {
 function chestPocket(s, p) {
   if (!s.chestPocket) return '';
   const d = 'M180 168 L222 162 L223 173 L181 179 Z';
-  return fab(d, s.c.pockets, s.sleeves, p, 'p') + line('M181 168 L222 162', 'rgba(0,0,0,.45)', 1.4) + (s.pocketPiping ? line('M180 179 L223 173', s.c.piping, 2.4) : '') + stitch('M180 168 L222 162 L223 173 L181 179', s.c.pockets);
+  return `<path d="${d}" fill="#000" opacity=".35" transform="translate(1 2)" filter="url(#${p}-b1)"/>` + fab(d, s.c.pockets, s.sleeves, p, 'p') + line('M181 168 L222 162', 'rgba(0,0,0,.45)', 1.4) + (s.pocketPiping ? line('M180 179 L223 173', s.c.piping, 2.4) : '') + stitch('M180 168 L222 162 L223 173 L181 179', s.c.pockets);
 }
-const COL = {
-  standT: [[198, 52], [222, 68], [246, 78]], standB: [[204, 80], [226, 93], [248, 102]],
-  bandT: [[202, 64], [224, 78], [246, 88]],
-  backT: [[200, 54], [250, 42], [300, 54]], backB: [[204, 78], [250, 66], [296, 78]],
-  bBackT: [[202, 64], [250, 54], [298, 64]],
+/* collars */
+const CB = { t: arc3([204, 46], [250, 36], [296, 46], 20), b: arc3([210, 72], [250, 71], [290, 72], 20), bt: arc3([207, 58], [250, 50], [293, 58], 20), pt: arc3([204, 56], [250, 44], [296, 56], 20) };
+const CF = {
+  t: arc3([204, 47], [228, 66], [247, 79], 12), b: arc3([209, 74], [232, 94], [250, 103], 12), bt: arc3([207, 59], [229, 77], [248, 89], 12),
+  ot: arc3([296, 47], [270, 67], [238, 83], 12), ob: arc3([291, 74], [266, 95], [238, 107], 12),
 };
+const CBV = { t: arc3([204, 46], [250, 38], [296, 46], 20), b: arc3([208, 72], [250, 66], [292, 72], 20), bt: arc3([206, 58], [250, 51], [294, 58], 20) };
+const castSh = (T, B, p) => `<path d="${poly([...T, ...B.slice().reverse()])}" fill="#000" opacity=".42" transform="translate(0 3.5)" filter="url(#${p}-b3)"/>`;
+const roll = (T) => line(opn(T), '#fff', 1.6, ' stroke-opacity=".24"');
+const bandCollar = (t, b, s, p) => { const c = s.c, d = band(t, b); return fab(d, c.bandBase, s.body, p, 'p') + (s.collar === 'Band Collar with Stripe' ? `<path d="${band(t, b, 0.4, 0.6)}" fill="${c.bandStripe}"/>` : '') + stitch(opn(t.map((q, i) => lerp(q, b[i], 0.15))), c.bandBase) + stitch(opn(t.map((q, i) => lerp(q, b[i], 0.86))), c.bandBase) + `<path d="${d}" fill="url(#${p}-knitsh)"/>` + `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".2" stroke-width=".8"/>`; };
 function collarBack(s, p) {
+  const c = s.c, T = /Band/.test(s.collar) ? CB.bt : s.collar === 'Pro (Shirt) Collar' ? CB.pt : CB.t, hole = `${opn(T)} L290 72 L250 108 L210 72 Z`;
+  return `<path d="${hole}" fill="${shade(c.lining, -12)}"/><path d="${hole}" fill="url(#${p}-inner)"/>` + collarInner(s, p);
+}
+function collarInner(s, p) {
   const c = s.c;
   switch (s.collar) {
-    case 'Classic Standup Collar': case 'Overlap Standup Collar': return knit(COL.backT, COL.backB, s, p, -28);
-    case 'Classic Band Collar': return knit(COL.bBackT, COL.backB, s, p, -28);
-    case 'Band Collar': case 'Band Collar with Stripe': return fab(band(COL.bBackT, COL.backB), shade(c.bandBase, -22), s.body, p, 'p');
-    case 'Pro (Shirt) Collar': return `<path d="${band([[200, 58], [250, 46], [300, 58]], COL.backB)}" fill="${shade(c.collarIn, -10)}"/><path d="${band([[200, 58], [250, 46], [300, 58]], COL.backB)}" fill="url(#${p}-knitsh)"/>`;
+    case 'Classic Standup Collar': case 'Overlap Standup Collar': return knit(CB.t, CB.b, s, p, -26, { sh: 'inner' });
+    case 'Classic Band Collar': return knit(CB.bt, CB.b, s, p, -26, { sh: 'inner' });
+    case 'Band Collar': case 'Band Collar with Stripe': { const d = band(CB.bt, CB.b); return fab(d, shade(c.bandBase, -22), s.body, p, 'p') + `<path d="${d}" fill="url(#${p}-inner)"/>`; }
+    case 'Pro (Shirt) Collar': { const d = band(CB.pt, CB.b); return `<path d="${d}" fill="${shade(c.collarIn, -12)}"/><path d="${d}" fill="url(#${p}-inner)"/>`; }
     default: return '';
   }
 }
 function collarFront(s, p) {
   const c = s.c;
-  const edge = (T, B) => line(poly([...T, ...B.slice().reverse()]).replace(' Z', ''), 'rgba(0,0,0,.22)', 1);
+  const halves = (T, B, fn) => [false, true].map((m) => { const t = m ? MX(T) : T, b = m ? MX(B) : B; return castSh(t, b, p) + fn(t, b) + roll(t); }).join('');
   switch (s.collar) {
-    case 'Classic Standup Collar': return [false, true].map((m) => { const T = m ? MX(COL.standT) : COL.standT, B = m ? MX(COL.standB) : COL.standB; return knit(T, B, s, p) + edge(T, B); }).join('');
-    case 'Overlap Standup Collar': {
-      const RT = [[302, 52], [278, 68], [254, 78], [238, 82]], RB = [[296, 80], [274, 93], [252, 102], [240, 106]];
-      return knit(COL.standT, COL.standB, s, p) + `<path d="${band(RT, RB)}" fill="rgba(0,0,0,.3)" transform="translate(-2 2)"/>` + knit(RT, RB, s, p) + edge(RT, RB) + snap(246, 94, c.buttons, p, 3.6);
-    }
-    case 'Classic Band Collar': return [false, true].map((m) => { const T = m ? MX(COL.bandT) : COL.bandT, B = m ? MX(COL.standB) : COL.standB; return knit(T, B, s, p) + edge(T, B); }).join('');
-    case 'Band Collar': case 'Band Collar with Stripe': return [false, true].map((m) => {
-      const T = m ? MX(COL.bandT) : COL.bandT, B = m ? MX(COL.standB) : COL.standB;
-      return fab(band(T, B), c.bandBase, s.body, p, 'p') + (s.collar === 'Band Collar with Stripe' ? `<path d="${band(T, B, 0.38, 0.62)}" fill="${c.bandStripe}"/>` : '') + stitch(poly(T.map((q, i) => lerp(q, B[i], 0.1))).replace(/ L[^L]*Z$/, ''), c.bandBase) + edge(T, B);
-    }).join('');
+    case 'Classic Standup Collar': return halves(CF.t, CF.b, (t, b) => knit(t, b, s, p));
+    case 'Overlap Standup Collar': return castSh(CF.t, CF.b, p) + knit(CF.t, CF.b, s, p) + roll(CF.t) + castSh(CF.ot, CF.ob, p) + knit(CF.ot, CF.ob, s, p) + roll(CF.ot) + snap(245, 94, c.buttons, p, 3.6);
+    case 'Classic Band Collar': return halves(CF.bt, CF.b, (t, b) => knit(t, b, s, p));
+    case 'Band Collar': case 'Band Collar with Stripe': return halves(CF.bt, CF.b, (t, b) => bandCollar(t, b, s, p));
     case 'Pro (Shirt) Collar': {
-      const d = 'M206 74 Q228 90 248 104 L222 138 Q196 114 182 92 Q190 80 206 74 Z', sd = 'M209 79 Q229 93 243 104 L222 132 Q199 112 187 93';
-      return [d, mir(d)].map((x, i) => `<path d="${x}" fill="rgba(0,0,0,.28)" transform="translate(0 2.5)"/>` + fab(x, c.collarOut, s.sleeves, p, 'p') + stitch(i ? mir(sd) : sd, c.collarOut)).join('');
+      const fold = 'M212 62 C222 74 236 89 248 102', w = `${fold} L217 142 C206 120 196 98 190 82 C192 72 200 64 212 62 Z`;
+      const sd = 'M214 70 C224 82 236 94 242 102 L217 134 C208 116 199 98 195 85', v = 'M212 64 Q250 50 288 64 L252 103 L248 103 Z';
+      return `<path d="${v}" fill="${shade(c.collarIn, -6)}"/><path d="${v}" fill="url(#${p}-inner)"/>` + [false, true].map((m) => { const x = m ? mir(w) : w; return `<path d="${x}" fill="#000" opacity=".45" transform="translate(${m ? -2 : 2} 4)" filter="url(#${p}-b3)"/>` + fab(x, c.collarOut, s.sleeves, p, 'p') + stitch(m ? mir(sd) : sd, c.collarOut) + line(m ? mir(fold) : fold, '#fff', 1.4, ' stroke-opacity=".22"'); }).join('');
     }
     default: return '';
   }
-}
-function hoodFront(s, p) {
-  const c = s.c;
-  const out = 'M176 100 Q150 28 250 14 Q350 28 324 100 Q250 74 176 100 Z', inn = 'M204 92 Q194 40 250 32 Q306 40 296 92 Q250 78 204 92 Z';
-  let h = fab(out, c.hoodOut, s.body, p, 'b') + `<path d="${inn}" fill="${c.hoodIn}"/><path d="${inn}" fill="url(#${p}-hoodsh)"/>`;
-  if (s.collar === 'Zippered Hood') h += zipper('M204 92 Q194 40 250 32 Q306 40 296 92', s, p, 5);
-  else h += line('M236 100 L232 156', shade(c.hoodIn, -14), 2.6) + line('M264 100 L268 156', shade(c.hoodIn, -14), 2.6) + `<rect x="229.5" y="154" width="5" height="10" rx="1.6" fill="${c.zip}"/><rect x="265.5" y="154" width="5" height="10" rx="1.6" fill="${c.zip}"/>`;
-  return h;
-}
-function hoodBack(s, p) {
-  const d = 'M184 70 Q186 16 250 10 Q314 16 316 70 Q320 124 250 150 Q180 124 184 70 Z';
-  return `<path d="${d}" fill="rgba(0,0,0,.28)" transform="translate(0 4)"/>` + fab(d, s.c.hoodOut, s.body, p, 'b') + line('M250 12 Q252 80 250 148', 'rgba(0,0,0,.25)', 1.2) + stitch('M246 14 Q248 80 246 146', s.c.hoodOut) + stitch('M254 14 Q256 80 254 146', s.c.hoodOut);
 }
 function collarBackView(s, p) {
-  const c = s.c, T = [[198, 50], [250, 40], [302, 50]], B = [[202, 78], [250, 70], [298, 78]], BT = [[200, 62], [250, 54], [300, 62]];
+  const c = s.c;
   switch (s.collar) {
-    case 'Classic Standup Collar': case 'Overlap Standup Collar': return knit(T, B, s, p);
-    case 'Classic Band Collar': return knit(BT, B, s, p);
-    case 'Band Collar': case 'Band Collar with Stripe': return fab(band(BT, B), c.bandBase, s.body, p, 'p') + (s.collar === 'Band Collar with Stripe' ? `<path d="${band(BT, B, 0.38, 0.62)}" fill="${c.bandStripe}"/>` : '');
-    case 'Pro (Shirt) Collar': { const d = 'M194 56 Q250 44 306 56 L312 90 Q250 80 188 90 Z'; return `<path d="${d}" fill="rgba(0,0,0,.28)" transform="translate(0 3)"/>` + fab(d, c.collarOut, s.sleeves, p, 'p') + stitch('M192 85 Q250 75 308 85', c.collarOut); }
+    case 'Classic Standup Collar': case 'Overlap Standup Collar': return castSh(CBV.t, CBV.b, p) + knit(CBV.t, CBV.b, s, p) + roll(CBV.t);
+    case 'Classic Band Collar': return castSh(CBV.bt, CBV.b, p) + knit(CBV.bt, CBV.b, s, p) + roll(CBV.bt);
+    case 'Band Collar': case 'Band Collar with Stripe': return castSh(CBV.bt, CBV.b, p) + bandCollar(CBV.bt, CBV.b, s, p) + roll(CBV.bt);
+    case 'Pro (Shirt) Collar': { const d = 'M198 56 Q250 42 302 56 C306 68 310 80 314 94 Q250 82 186 94 C190 80 194 68 198 56 Z'; return `<path d="${d}" fill="#000" opacity=".45" transform="translate(0 4)" filter="url(#${p}-b3)"/>` + fab(d, c.collarOut, s.sleeves, p, 'p') + stitch('M190 88 Q250 76 310 88', c.collarOut) + line('M198 57 Q250 43 302 57', '#fff', 1.4, ' stroke-opacity=".22"'); }
     default: return '';
   }
+}
+/* hood */
+const HOOD = {
+  out: 'M194 98 C176 72 176 36 210 21 C232 12 268 12 290 21 C324 36 324 72 306 98 L292 112 L208 112 Z',
+  rim: 'M250 106 C234 98 214 86 209 64 C205 44 224 33 250 33 C276 33 295 44 291 64 C286 86 266 98 250 106',
+  back: 'M204 72 C188 98 182 140 192 170 C204 198 230 210 250 211 C270 210 296 198 308 170 C318 140 312 98 296 72 Q250 62 204 72 Z',
+};
+function hoodBehind(s, p) {
+  const c = s.c, inn = HOOD.rim + ' Z';
+  let h = fab(HOOD.out, c.hoodOut, s.body, p, 'h') + vol(HOOD.out, p, { edge: 16, eo: 0.45, hl: ['M212 30 C232 22 268 22 288 30'], hw: 10, ho: 0.16, folds: ['M200 62 C203 48 211 37 222 30', 'M300 62 C297 48 289 37 278 30'] });
+  h += `<path d="${inn}" fill="${c.hoodIn}"/><path d="${inn}" fill="#000" filter="url(#${p}-fleece)" style="mix-blend-mode:overlay;opacity:calc(var(--tex,1)*.5)"/><path d="${inn}" fill="url(#${p}-cav)"/>`;
+  h += line('M250 36 C251 60 251 84 250 104', '#000', 1, ' stroke-opacity=".22"');
+  h += line(HOOD.rim, shade(c.hoodOut, -24), 7.4) + line(HOOD.rim, c.hoodOut, 5.4) + line(HOOD.rim, '#fff', 1.2, ' stroke-opacity=".26" transform="translate(0 -1.3)"');
+  return h + (s.collar === 'Zippered Hood' ? zipper(HOOD.rim, s, p, 4.6) : stitch(HOOD.rim, c.hoodOut));
+}
+function hoodCords(s, p) {
+  if (s.collar === 'Zippered Hood') return '';
+  const c = s.c, cc = shade(c.hoodIn, -8);
+  const cord = (d, x, y) => line(d, '#000', 3.6, ` stroke-opacity=".3" transform="translate(1.5 2)" filter="url(#${p}-b1)"`) + line(d, cc, 2.6) + line(d, '#fff', 0.8, ' stroke-opacity=".3"') + `<rect x="${x - 2.2}" y="${y}" width="4.4" height="11" rx="1.6" fill="${c.zip}"/><rect x="${x - 2.2}" y="${y}" width="4.4" height="11" rx="1.6" fill="url(#${p}-metal)" opacity=".6"/>`;
+  const eye = (x, y) => `<circle cx="${x}" cy="${y}" r="3.4" fill="${c.zip}"/><circle cx="${x}" cy="${y}" r="3.4" fill="url(#${p}-dome)"/><circle cx="${x}" cy="${y}" r="1.6" fill="#111"/>`;
+  return eye(240, 104) + eye(260, 104) + cord('M240 104 C238 128 236 150 237 172', 237, 170) + cord('M260 104 C263 130 264 152 263 176', 263, 174);
+}
+function hoodBack(s, p) {
+  const c = s.c, d = HOOD.back;
+  return `<path d="${d}" fill="#000" opacity=".45" transform="translate(0 6)" filter="url(#${p}-b6)"/>` + fab(d, c.hoodOut, s.body, p, 'h') + vol(d, p, { edge: 18, eo: 0.42, hl: ['M232 92 C228 130 232 170 244 200'], hw: 16, ho: 0.12, folds: ['M222 82 C216 110 216 140 226 172', 'M278 82 C284 110 284 140 274 172', 'M206 150 C214 172 228 190 244 200'], fo: 0.9 }) + line('M250 66 C251 120 251 170 250 210', '#000', 1.2, ' stroke-opacity=".3"') + stitch('M246 68 C247 120 247 170 246 208', c.hoodOut) + stitch('M254 68 C255 120 255 170 254 208', c.hoodOut) + line('M204 72 Q250 62 296 72', shade(c.hoodOut, -30), 3) + line('M206 74.5 Q250 64.5 294 74.5', '#fff', 1.2, ' stroke-opacity=".2"');
 }
 function insideBody(s, p, bodyD) {
   const c = s.c, L = c.lining;
@@ -842,11 +918,11 @@ function insideBody(s, p, bodyD) {
   if (s.lining === 'Quilted') h += `<path d="${bodyD}" fill="url(#${p}-quilt)"/>`;
   else if (s.lining === 'Polyester Satin') h += `<path d="${bodyD}" fill="url(#${p}-satinb)" style="opacity:calc(var(--tex,1)*.8)"/>`;
   else h += `<path d="${bodyD}" fill="#000" filter="url(#${p}-fine)" style="mix-blend-mode:overlay;opacity:calc(var(--tex,1)*.45)"/>`;
-  h += `<path d="${bodyD}" fill="url(#${p}-shb)"/>`;
+  h += vol(bodyD, p, { sym: 1, edge: 26, eo: 0.4, ao: [AO.arm], folds: FOLD.f.slice(0, 3), fo: 0.8, hl: [HL.b], hw: 30, ho: 0.08 });
   if (s.zipout) { const d = 'M186 130 Q250 120 314 130 L316 300 Q250 308 184 300 Z'; h += line(d, shade(L, -40), 6) + line(d, c.zip, 3, ' stroke-dasharray="1.6 1.4"', 'butt') + pull(314, 132, -8, s, p); }
-  h += `<rect x="234" y="96" width="32" height="17" rx="2" fill="#f4efe6"/><text x="250" y="107.6" font-size="6.4" text-anchor="middle" font-family="Syne, Arial, sans-serif" font-weight="800" fill="#1d1b1a">S&amp;C</text>`;
-  const panel = 'M204 78 Q212 86 216 100 L210 468 L156 468 L160 220 Q148 162 138 108 Z', facing = 'M216 100 L210 468 L197 468 L205 100 Z';
-  return h + [panel, mir(panel)].map((d) => `<path d="${d}" fill="rgba(0,0,0,.3)" transform="translate(${d === panel ? 3 : -3} 0)"/>` + fab(d, c.body, s.body, p, 'b')).join('') + [facing, mir(facing)].map((d) => `<path d="${d}" fill="${shade(c.body, -14)}"/>` + stitch(d.replace(' Z', ''), c.body)).join('');
+  h += `<rect x="234" y="106" width="32" height="17" rx="2" fill="#f4efe6"/><text x="250" y="117.6" font-size="6.4" text-anchor="middle" font-family="Syne, Arial, sans-serif" font-weight="800" fill="#1d1b1a">S&amp;C</text>`;
+  const panel = 'M210 72 C216 80 220 90 222 102 L216 458 L178 455 C166 450 158 440 156 416 C154 372 162 280 168 206 C158 178 150 130 146 98 C161 88 180 79 210 72 Z', facing = 'M222 102 L216 458 L203 458 L209 100 Z';
+  return h + [panel, mir(panel)].map((d, i) => `<path d="${d}" fill="#000" opacity=".4" transform="translate(${i ? -4 : 4} 0)" filter="url(#${p}-b3)"/>` + fab(d, c.body, s.body, p, 'b') + vol(d, p, { edge: 14, eo: 0.35 })).join('') + [facing, mir(facing)].map((d) => `<path d="${d}" fill="${shade(c.body, -14)}"/>` + stitch(d.replace(' Z', ''), c.body)).join('');
 }
 let arcN = 0;
 function nameSVG(p, n, g) {
@@ -927,23 +1003,19 @@ function des(p, pl, g) {
 }
 function jacket(s, view, p) {
   const c = s.c, rag = s.sleeveStyle === 'Raglan', hood = /Hood/.test(s.collar);
-  const back = view === 'back', inside = view === 'inside';
-  const sleeveD = back ? (rag ? G.slRB : G.sl) : (rag ? G.slR : G.sl);
-  const bodyD = back ? (rag ? G.bodyRB : G.bodyB) : (rag ? G.bodyRF : G.bodyF);
+  const back = view === 'back', inside = view === 'inside', k = back ? 'b' : 'f';
+  const bodyD = BODY[k][rag ? 1 : 0], slD = SLV[k][rag ? 1 : 0];
   let h = '';
-  if (!back) {
-    if (hood) h += hoodFront(s, p);
-    else h += `<path d="M204 78 Q250 64 296 78 Q250 104 204 78 Z" fill="${shade(c.lining, -18)}"/>` + collarBack(s, p);
-  }
-  const sleeves = sleeve(s, p, sleeveD, false) + sleeve(s, p, mir(sleeveD), true);
-  const body = inside ? insideBody(s, p, bodyD) : fab(bodyD, c.body, s.body, p, 'b') + folds(back);
-  h += rag ? body + sleeves : sleeves + body;
-  if (!inside) h += contact(p, back) + inserts(s, p, back) + seams(s, back);
-  if (inside) h += knit([[156, 468], [208, 470]], [[160, 506], [210, 508]], s, p) + knit(MX([[156, 468], [208, 470]]), MX([[160, 506], [210, 508]]), s, p);
-  else h += knit(G.waistT, G.waistB, s, p);
+  if (!back) h += hood ? hoodBehind(s, p) : collarBack(s, p);
+  h += inside ? insideBody(s, p, bodyD) : fab(bodyD, c.body, s.body, p, 'b') + bodyVol(s, p, bodyD, back);
+  h += sleeve(s, p, slD, false) + sleeve(s, p, mir(slD), true);
+  if (inside) {
+    const T = arc3([176, 452], [197, 456.5], [218, 458], 8), B = arc3([180, 501], [199, 505], [218, 506], 8);
+    h += knit(T, B, s, p, 0, { top: 1 }) + knit(MX(T), MX(B), s, p, 0, { top: 1 });
+  } else h += knit(WAIST.t, WAIST.b, s, p, 0, { top: 1 }) + inserts(s, p, back) + seams(s, back);
   if (!back && !inside) h += pocket(s, p, false) + pocket(s, p, true) + chestPocket(s, p) + closure(s, p);
   if (back) h += hood ? hoodBack(s, p) : collarBackView(s, p);
-  else h += collarFront(s, p);
+  else h += hood ? hoodCords(s, p) : collarFront(s, p);
   if (!inside) for (const k in PLACES) if (PLACES[k].v === view && active(s.d[k])) h += des(p, s.d[k], PLACES[k].g);
   return h;
 }
