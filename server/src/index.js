@@ -7,7 +7,11 @@ import { randomBytes } from 'node:crypto';
 import { STYLES, LEATHERS, unitPrice } from './price.js';
 import { db, checkConnection } from './supabase.js';
 
-const { PORT = 4000, CORS_ORIGIN = 'http://localhost:3000' } = process.env;
+const { PORT = 4000 } = process.env;
+const ORIGINS = String(process.env.FRONTEND_URL || process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 const adminEmails = () => String(process.env.ADMIN_EMAILS || '')
   .split(',')
   .map((email) => email.trim().toLowerCase())
@@ -17,7 +21,8 @@ const STATUSES = ['new', 'confirmed', 'in_production', 'shipped', 'delivered'];
 const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
 
 const app = express();
-app.use(cors({ origin: CORS_ORIGIN.split(',').map((s) => s.trim()) }));
+app.set('trust proxy', 1);
+app.use(cors({ origin: ORIGINS }));
 app.use(express.json({ limit: '100kb' }));
 const needDb = (_req, res, next) => (db ? next() : res.status(503).json({ error: 'Database not configured' }));
 const dbFail = (res, error, fallback) => {
@@ -599,7 +604,7 @@ app.delete('/api/admin/products/:slug/images', needDb, needAdmin, async (req, re
 });
 
 app.listen(PORT, async () => {
-  console.log(`API on http://localhost:${PORT}`);
+  console.log(`API listening on port ${PORT}`);
   const c = await checkConnection();
   console.log(c.ok ? 'Supabase: connected' : `Supabase: ${c.error}`);
 });

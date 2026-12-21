@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { watchSession } from '../lib/account';
 import { releaseCartSession } from '../lib/cart';
-
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { API_URL as API } from '../lib/config';
 
 function money(value) {
   return `$${Number(value || 0).toFixed(0)}`;

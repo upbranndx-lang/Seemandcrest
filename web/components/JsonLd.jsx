@@ -1,7 +1,7 @@
 import { SEED } from '../lib/seed';
 import { BRAND } from '../lib/jacket';
+import { SITE } from '../lib/seo';
 
-const SITE = 'https://atelier7.com';
 const DESIGN = `${SITE}/design-your-own/varsity-jackets`;
 
 const FAQS = [

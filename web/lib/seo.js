@@ -1,4 +1,6 @@
-export const SITE = 'https://atelier7.com';
+import { SITE_URL } from './config';
+
+export const SITE = SITE_URL;
 export const BRAND_NAME = 'ATELIER 7';
 
 export const OG_IMAGE = {

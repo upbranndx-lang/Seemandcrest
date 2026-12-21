@@ -1,6 +1,6 @@
 import { getAccessToken } from './account';
+import { API_URL as API } from './config';
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 const KEY = 'a7cart';
 const DESIGN_KEY = 'a7cart-design';
 const OWNER_KEY = 'a7cart-owner';

@@ -9,7 +9,7 @@ const HOME_DESCRIPTION =
   'Design custom varsity and letterman jackets in melton wool and leather. Honest pricing, no fake discounts, made to order for schools, teams, and individuals. Ships worldwide.';
 
 export const metadata = {
-  metadataBase: new URL(SITE),
+  metadataBase: SITE ? new URL(SITE) : undefined,
   title: {
     default: HOME_TITLE,
     template: '%s | ATELIER 7',

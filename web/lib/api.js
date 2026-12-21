@@ -1,4 +1,4 @@
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { API_URL as API } from './config';
 
 export async function fetchProducts(params = {}) {
   const q = new URLSearchParams();
