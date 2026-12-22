@@ -1,8 +1,9 @@
 import ContentPage, { Section, CTA, pageMetadata } from '../../components/ContentPage';
 import ReviewCards from '../../components/ReviewCards';
-import { REVIEWS } from '../../lib/reviews';
+import { fetchReviews } from '../../lib/api';
 
 const PATH = '/reviews';
+export const dynamic = 'force-dynamic';
 export const metadata = pageMetadata(
   PATH,
   'Customer Reviews',
@@ -10,7 +11,15 @@ export const metadata = pageMetadata(
   ['custom varsity jacket reviews', 'letterman jacket reviews', 'customer reviews'],
 );
 
-export default function ReviewsPage() {
+export default async function ReviewsPage() {
+  let reviews = [];
+  let failed = false;
+  try {
+    reviews = await fetchReviews();
+  } catch {
+    failed = true;
+  }
+
   return (
     <ContentPage
       path={PATH}
@@ -18,7 +27,13 @@ export default function ReviewsPage() {
       intro="What customers said about designing a jacket, approving the proof, and receiving the finished order."
     >
       <Section id="all-reviews">
-        <ReviewCards reviews={REVIEWS} />
+        {failed ? (
+          <p className="reviews-empty">Reviews could not be loaded right now. Please try again shortly.</p>
+        ) : reviews.length ? (
+          <ReviewCards reviews={reviews} />
+        ) : (
+          <p className="reviews-empty">No customer reviews are published yet.</p>
+        )}
       </Section>
       <CTA
         title="Ready to design yours?"

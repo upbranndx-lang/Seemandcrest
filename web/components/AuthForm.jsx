@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { watchSession } from '../lib/account';
+import { safeNext, watchSession } from '../lib/account';
 import { syncCartForSession } from '../lib/cart';
+
+const nextPage = () => safeNext(new URLSearchParams(window.location.search).get('next'), '/profile');
 
 export default function AuthForm({ mode }) {
   const signup = mode === 'signup';
@@ -13,12 +15,14 @@ export default function AuthForm({ mode }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(!signup);
+  const signingIn = useRef(false); // onSubmit redirects itself, after the guest cart has synced
 
   useEffect(() => {
     if (signup) return undefined;
     return watchSession((session) => {
+      if (signingIn.current) return;
       if (session) {
-        window.location.replace('/profile');
+        window.location.replace(nextPage());
         return;
       }
       setChecking(false);
@@ -31,6 +35,7 @@ export default function AuthForm({ mode }) {
       setError('Accounts are not configured.');
       return;
     }
+    signingIn.current = true;
     setBusy(true);
     setError('');
     setNote('');
@@ -58,10 +63,11 @@ export default function AuthForm({ mode }) {
         });
         if (signError || !data.session) throw signError || new Error('Email or password is wrong.');
         await syncCartForSession(data.session);
-        const next = new URLSearchParams(window.location.search).get('next');
-        window.location.href = next && next.startsWith('/') ? next : '/profile';
+        window.location.href = nextPage();
+        return;
       }
     } catch (err) {
+      signingIn.current = false;
       const message = err.message || 'Could not continue.';
       setError(
         message === 'Invalid login credentials' ? 'Email or password is wrong.'

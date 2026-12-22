@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { STYLES, LEATHERS, unitPrice } from './price.js';
+import { DesignerItem, designerPrice } from './designer-price.js';
 import { db, checkConnection } from './supabase.js';
 
 const { PORT = 4000 } = process.env;
@@ -28,7 +29,7 @@ const needDb = (_req, res, next) => (db ? next() : res.status(503).json({ error:
 const dbFail = (res, error, fallback) => {
   console.error(error);
   if (error?.code === '42P01' || error?.code === 'PGRST205') {
-    return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql and supabase/accounts.sql in the Supabase SQL editor.' });
+    return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, and supabase/reviews.sql in the Supabase SQL editor.' });
   }
   if (error?.code === '42703' || error?.code === 'PGRST204') {
     return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql and supabase/accounts.sql in the Supabase SQL editor.' });
@@ -216,6 +217,19 @@ app.get('/api/products/:slug', needDb, async (req, res) => {
   res.json({ product: data });
 });
 
+app.get('/api/reviews', needDb, async (req, res) => {
+  let q = db.from('reviews')
+    .select('id,slug,name,initials,country,rating,quote')
+    .eq('active', true)
+    .order('sort')
+    .order('id');
+  const limit = Number(req.query.limit);
+  if (Number.isInteger(limit) && limit > 0) q = q.limit(Math.min(limit, 100));
+  const { data, error } = await q;
+  if (error) return dbFail(res, error, 'Could not load reviews');
+  res.json({ reviews: data || [] });
+});
+
 const Customer = z.object({
   name: z.string().trim().min(2).max(80),
   phone: z.string().regex(/^\+?[\d\s()-]{7,20}$/),
@@ -242,6 +256,9 @@ const DesignOrder = z.object({
   notes: z.string().max(1000).optional().default(''),
   ack: z.literal(true),
 });
+
+// Varsity designer cart: one line per jacket (the orders table allows 10 per order)
+const DesignerOrder = DesignOrder.omit({ design: true, quantity: true }).extend({ designs: z.array(DesignerItem).min(1).max(10) });
 
 const CatalogItem = z.object({
   slug: z.string().trim().min(2).max(80),
@@ -275,7 +292,33 @@ const ProfilePatch = z.object({
   phone: z.string().trim().max(30).optional(),
 });
 
-app.post('/api/orders', rateLimit({ windowMs: 60_000, limit: 10 }), needDb, async (req, res) => {
+app.post('/api/orders', rateLimit({ windowMs: 60_000, limit: 10 }), needDb, async (req, res, next) => {
+  if (!req.body?.designs) return next();
+  const parsed = DesignerOrder.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Check your details and designs', details: parsed.error.flatten() });
+  const o = parsed.data;
+  const items = o.designs.map((d) => ({ ...d, quantity: 1, price: designerPrice(d) })); // never trust a client-sent price
+  const total = items.reduce((sum, item) => sum + item.price, 0);
+  const code = 'ORD-' + randomBytes(4).toString('hex').toUpperCase();
+  const user = await readUser(req);
+  const { error } = await db.from('orders').insert({
+    order_code: code,
+    customer: o.customer,
+    design: { kind: 'varsity', style: 'varsity', name: items[0].name, items },
+    quantity: items.length,
+    total,
+    payment: o.payment,
+    notes: o.notes,
+    kind: 'design',
+    size: items.length === 1 ? items[0].size : 'mixed',
+    user_id: user?.id || null,
+  });
+  if (error) return dbFail(res, error, 'Could not save order');
+  if (user) {
+    try { await ensureProfile(user); } catch (profileError) { console.error(profileError); }
+  }
+  res.status(201).json({ id: code, total });
+}, async (req, res) => {
   const catalog = CatalogOrder.safeParse(req.body);
   const design = DesignOrder.safeParse(req.body);
   if (!catalog.success && !design.success) {
@@ -384,6 +427,7 @@ app.get('/api/account', needDb, needUser, async (req, res) => {
     const email = String(req.user.email || '').trim().toLowerCase();
     const { data, error } = await db.from('orders')
       .select('order_code,status,created_at,quantity,total,payment,kind,product_slug,size,design,customer,user_id')
+      .or(`user_id.eq.${req.user.id},customer->>email.ilike."${email.replace(/["\\]/g, '\\$&')}"`)
       .order('created_at', { ascending: false })
       .limit(100);
     if (error) return dbFail(res, error, 'Could not load orders');

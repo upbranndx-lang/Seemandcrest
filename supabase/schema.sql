@@ -48,7 +48,7 @@ create table if not exists orders (
   order_code text unique not null,
   customer jsonb not null,
   design jsonb not null,
-  quantity int not null check (quantity between 1 and 10),
+  quantity int not null check (quantity between 1 and 50),
   total numeric(10,2) not null,
   payment text not null,
   notes text default '',
@@ -133,3 +133,21 @@ alter table carts enable row level security;
 
 create index if not exists orders_user_idx on orders (user_id);
 create index if not exists profiles_email_idx on profiles (email);
+
+create table if not exists reviews (
+  id bigint generated always as identity primary key,
+  slug text unique not null,
+  name text not null,
+  initials text not null,
+  country text not null default '',
+  rating int not null check (rating between 1 and 5),
+  quote text not null,
+  sort int not null default 0,
+  active boolean not null default true,
+  created_at timestamptz default now()
+);
+
+alter table reviews enable row level security;
+drop policy if exists "public read active reviews" on reviews;
+create policy "public read active reviews" on reviews for select using (active);
+create index if not exists reviews_sort_idx on reviews (sort, id);

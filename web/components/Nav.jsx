@@ -18,7 +18,7 @@ export default function Nav({ variant = 'home', current }) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(null);
   const ref = useRef(null);
-  const { cart } = useStore();
+  const { designs } = useStore();
   const lab = variant === 'lab';
 
   const close = () => { setOpen(false); setMenu(null); };
@@ -99,11 +99,11 @@ export default function Nav({ variant = 'home', current }) {
             type="button"
             className="btn acc nav-cta cart-btn"
             id="cartBtn"
-            onClick={() => store.set({ drawer: true })}
-            aria-label={`Open cart, ${cart.length} items`}
+            onClick={() => store.api?.openCart()}
+            aria-label={`Open cart, ${designs.length} items`}
           >
             Cart
-            {cart.length > 0 ? <span className="badge" id="badge">{cart.length}</span> : null}
+            {designs.length > 0 ? <span className="badge" id="badge">{designs.length}</span> : null}
           </button>
         ) : (
           <a className="btn acc nav-cta" href={DESIGN}>

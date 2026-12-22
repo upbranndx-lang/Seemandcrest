@@ -1,16 +1,13 @@
 'use client';
-import { useMemo } from 'react';
-import Studio from './Studio';
+import VarsityDesigner from './VarsityDesigner';
 import Order from './Order';
-import CartDrawer from './CartDrawer';
 import { SEED } from '../lib/seed';
-import { designFromProduct, applyTypePreset, VARSITY_DEF } from '../lib/varsity';
 
 const LAB_STEPS = [
-  { t: 'Pick a build', d: 'Wool & leather, vegan, heritage buffalo — start locked on varsity.' },
-  { t: 'Dial materials & colour', d: 'Leather type, body colour, hardware, lining — price updates live.' },
-  { t: 'Add identity', d: 'Names, patches, monogram. Preview is your design proof.' },
-  { t: 'Size & checkout', d: 'Standard or custom measure, then place the order with an honest total.' },
+  { t: 'Pick a build', d: 'Wool, leather, satin, fleece and more — always a varsity.' },
+  { t: 'Dial materials & colour', d: 'Fabrics, colours, hardware, lining — price updates live.' },
+  { t: 'Add identity', d: 'Names, letters, patches. Preview is your design proof.' },
+  { t: 'Size & checkout', d: 'Standard or custom measure, add each jacket to the cart, then order them all together.' },
 ];
 
 const LAB_FAQS = [
@@ -41,17 +38,6 @@ const LAB_FAQS = [
 ];
 
 export default function DesignLab({ start, type }) {
-  const initial = useMemo(() => {
-    let d = structuredClone(VARSITY_DEF);
-    if (start) {
-      const product = SEED.find((p) => p.slug === start);
-      if (product) d = designFromProduct(product);
-    }
-    if (type) d = applyTypePreset(d, type);
-    d.style = 'varsity';
-    return d;
-  }, [start, type]);
-
   const TYPE_LABELS = {
     'wool-leather': 'Wool & leather',
     'all-leather': 'All-leather varsity',
@@ -91,13 +77,7 @@ export default function DesignLab({ start, type }) {
         </ol>
       </section>
 
-      <Studio
-        opts={{
-          lockedStyle: 'varsity',
-          initial,
-          labTitle: 'Varsity design lab',
-        }}
-      />
+      <VarsityDesigner />
 
       <section className="lab-promise wrap">
         <h2>Built to beat the usual design-lab traps</h2>
@@ -135,8 +115,6 @@ export default function DesignLab({ start, type }) {
           </div>
         </div>
       </section>
-
-      <CartDrawer />
     </div>
   );
 }

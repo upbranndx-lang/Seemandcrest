@@ -1,5 +1,13 @@
 import { supabase } from './supabase';
 
+// Only same-site paths: "//evil.com" and "/\\evil.com" also start with "/".
+export function safeNext(value, fallback) {
+  if (!value?.startsWith('/') || !URL.canParse(value, 'http://site.invalid')) return fallback;
+  const url = new URL(value, 'http://site.invalid');
+  if (url.host !== 'site.invalid' || url.pathname.startsWith('//')) return fallback;
+  return url.pathname + url.search + url.hash;
+}
+
 export async function getSession() {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();

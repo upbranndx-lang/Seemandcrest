@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useStore } from '../lib/store';
-import { jsvg, spec, price, BRAND } from '../lib/jacket';
+import { store, useStore } from '../lib/store';
+import { BRAND } from '../lib/jacket';
+import { active, jacketSVG, merge, orderItem, spec } from '../lib/designer-model';
 import { postOrder } from '../lib/api';
 
 const WA = process.env.NEXT_PUBLIC_WHATSAPP || 'PLACEHOLDER_NUMBER';
@@ -16,7 +17,7 @@ const FIELDS = [
 ];
 
 export default function Order() {
-  const { design: d } = useStore();
+  const { designs } = useStore(); // the designer's cart: [{ s: design, price }]
   const [f, setF] = useState({
     name: '',
     phone: '',
@@ -29,7 +30,10 @@ export default function Order() {
     ack: false,
   });
   const [touched, setTouched] = useState({});
-  const [qty, setQty] = useState(1);
+  const [wanted, setQty] = useState(1);
+  const n = designs.length;
+  const maxQty = Math.max(1, Math.floor(10 / (n || 1))); // the server takes up to 10 jackets per order
+  const qty = Math.min(wanted, maxQty);
   const [eta, setEta] = useState('');
   const [res, setRes] = useState(null);
   const [err, setErr] = useState('');
@@ -44,14 +48,14 @@ export default function Order() {
     const v = f[k].trim();
     return !v ? 'Required' : RX[k] && !RX[k].test(v) ? 'Enter a valid ' + k : '';
   };
-  const ok = FIELDS.every(([k]) => !msg(k)) && f.ack;
+  const ok = FIELDS.every(([k]) => !msg(k)) && f.ack && n > 0 && n <= 10;
   const on = (k) => (e) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  const total = price(d).t * qty;
+  const total = designs.reduce((a, it) => a + it.price, 0) * qty;
   const waLink = (id) =>
     `https://wa.me/${WA}?text=` +
     encodeURIComponent(
-      `${BRAND} order ${id || '(not saved yet)'}\n${spec(d)}\nQty ${qty} · Total $${total}\n${f.name}, ${f.phone}, ${f.email}\n${f.addr}, ${f.city}, ${f.country}\nPayment: ${f.pay}\nNotes: ${f.notes}`,
+      `${BRAND} order ${id || '(not saved yet)'}\n${designs.map((it, i) => `#${i + 1} ${spec(it.s)}`).join('\n\n')}\nQty ${qty} of each · Total $${total}\n${f.name}, ${f.phone}, ${f.email}\n${f.addr}, ${f.city}, ${f.country}\nPayment: ${f.pay}\nNotes: ${f.notes}`,
     );
 
   const submit = async (e) => {
@@ -60,9 +64,9 @@ export default function Order() {
     if (!ok) return;
     setBusy(true);
     setErr('');
+    const sent = designs;
     try {
-      setRes(
-        await postOrder({
+      const r = await postOrder({
           customer: {
             name: f.name.trim(),
             phone: f.phone.trim(),
@@ -71,13 +75,14 @@ export default function Order() {
             city: f.city.trim(),
             address: f.addr.trim(),
           },
-          design: d,
-          quantity: qty,
+          designs: Array(qty).fill(sent.map((it) => orderItem(merge(it.s)))).flat(),
           payment: f.pay,
           notes: f.notes,
           ack: f.ack,
-        }),
-      );
+        });
+      // the message is written now: the cart is emptied next
+      setRes({ ...r, wa: waLink(r.id), art: sent.some((it) => Object.values(it.s.d).some((pl) => pl.mode === 'upload' && active(pl))) });
+      store.api?.removeDesigns(sent);
     } catch (x) {
       setErr(x.message);
     }
@@ -96,28 +101,34 @@ export default function Order() {
         </div>
         <div id="ord">
           <div id="sum" className="glass" suppressHydrationWarning>
-            <h3 style={{ marginBottom: 10 }}>Your design</h3>
-            {mounted ? (
+            <h3 style={{ marginBottom: 10 }}>Your {n > 1 ? `${n} designs` : 'design'}</h3>
+            {!mounted ? (
+              <p style={{ color: 'rgba(255,255,255,.55)' }}>Loading your design…</p>
+            ) : n ? (
               <>
-                <div
-                  className="pv jw"
-                  style={{ position: 'relative' }}
-                  dangerouslySetInnerHTML={{ __html: jsvg(d) }}
-                />
-                <ul>
-                  {spec(d)
-                    .split(' · ')
-                    .map((x, i) => (
-                      <li key={i}>{x}</li>
-                    ))}
-                </ul>
+                {designs.map((it, i) => (
+                  <div key={i} style={{ marginBottom: 18 }}>
+                    <div className="pv" dangerouslySetInnerHTML={{ __html: jacketSVG(it.s) }} />
+                    <ul>
+                      {spec(it.s)
+                        .split('\n')
+                        .map((x, j) => (
+                          <li key={j}>{x}</li>
+                        ))}
+                      <li>${it.price}</li>
+                    </ul>
+                  </div>
+                ))}
                 <p style={{ marginTop: 10 }}>
                   Total <b className="acc-text">${total}</b> · Est. delivery {eta}
                 </p>
               </>
             ) : (
-              <p style={{ color: 'rgba(255,255,255,.55)' }}>Loading your design…</p>
+              <p style={{ color: 'rgba(255,255,255,.72)' }}>
+                Your cart is empty. Pick a size in the designer&apos;s Size tab and add your jacket.
+              </p>
             )}
+            {n > 10 && <p className="e">Up to 10 jackets per order. Remove some from the cart first.</p>}
           </div>
           <form className="glass" onSubmit={submit} noValidate>
             {FIELDS.map(([k, l]) => (
@@ -134,12 +145,12 @@ export default function Order() {
               </div>
             ))}
             <div className="chips" style={{ alignItems: 'center' }}>
-              Quantity{' '}
+              Quantity{n > 1 ? ' of each' : ''}{' '}
               <button type="button" className="c" onClick={() => setQty(Math.max(1, qty - 1))}>
                 −
               </button>
               <b>{qty}</b>
-              <button type="button" className="c" onClick={() => setQty(Math.min(10, qty + 1))}>
+              <button type="button" className="c" onClick={() => setQty(Math.min(maxQty, qty + 1))}>
                 +
               </button>
             </div>
@@ -181,10 +192,11 @@ export default function Order() {
       <div className={'modal' + (res ? ' open' : '')}>
         <div className="glass">
           <h2>Order received</h2>
-          <p style={{ marginBottom: 18 }}>Your order ID is {res?.id}</p>
+          <p style={{ marginBottom: 18 }}>Your order ID is {res?.id} · ${res?.total}</p>
+          {res?.art && <p style={{ marginBottom: 18 }}>Please send us your artwork file on WhatsApp with this order ID.</p>}
           <a
             className="btn acc"
-            href={waLink(res?.id)}
+            href={res?.wa}
             target="_blank"
             rel="noopener noreferrer"
             style={{ textDecoration: 'none', display: 'inline-block' }}

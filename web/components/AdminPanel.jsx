@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminRequest, adminUploadImage } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { ORDER_STATUSES } from '../lib/support';
+import { jacketSVG, merge, spec } from '../lib/designer-model';
 
 const CATEGORIES = [
   ['varsity-jackets', 'Varsity Jackets'],
@@ -540,9 +541,21 @@ export default function AdminPanel() {
                       : `${order.design?.name || order.product_slug} · Size ${order.size || '—'}`)
                     : `Design lab · ${order.design?.style || 'custom'} · Size ${order.size || order.design?.size || '—'}`}
                 </p>
-                <p>{order.quantity} × {money(order.total)} · {order.payment}</p>
+                <p>{order.quantity} {order.quantity === 1 ? 'jacket' : 'jackets'} · Total {money(order.total)} · {order.payment}</p>
                 <p>{order.customer?.address}, {order.customer?.city}, {order.customer?.country}</p>
                 {order.notes ? <p>Notes: {order.notes}</p> : null}
+                {order.design?.kind === 'varsity' ? order.design.items.map((item, i) => {
+                  const s = merge(item); // also cleans customer input before it is drawn as HTML
+                  return (
+                    <details key={i}>
+                      <summary>{s.name} · Size {s.size} · {money(item.price)}</summary>
+                      <div style={{ display: 'flex', gap: 12 }}>
+                        {['front', 'back'].map((view) => <div key={view} style={{ width: 200 }} dangerouslySetInnerHTML={{ __html: jacketSVG(s, view) }} />)}
+                      </div>
+                      <p style={{ whiteSpace: 'pre-line' }}>{spec(s)}</p>
+                    </details>
+                  );
+                }) : null}
               </div>
               <label>
                 Status

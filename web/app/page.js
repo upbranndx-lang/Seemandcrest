@@ -1,4 +1,3 @@
-import './home-glass.css';
 import AnnounceBar from '../components/AnnounceBar';
 import Nav from '../components/Nav';
 import Hero from '../components/Hero';
@@ -31,10 +30,11 @@ export const metadata = {
   ...socialMeta(HOME_TITLE, HOME_DESCRIPTION, '/'),
 };
 
+export const dynamic = 'force-dynamic';
+
 export default function Home() {
   return (
-    <div className="home-glass">
-      <div className="wash" aria-hidden="true" />
+    <>
       <JsonLd />
       <AnnounceBar />
       <Nav />
@@ -69,6 +69,6 @@ export default function Home() {
       </main>
       <Footer />
       <Reveal />
-    </div>
+    </>
   );
 }

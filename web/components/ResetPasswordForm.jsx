@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { safeNext } from '../lib/account';
 import { supabase } from '../lib/supabase';
 
 async function recoverSession() {
@@ -65,7 +66,7 @@ export default function ResetPasswordForm() {
       setNote('Password updated. You can sign in with the new password.');
       const next = new URLSearchParams(window.location.search).get('next');
       window.setTimeout(() => {
-        window.location.href = next && next.startsWith('/') ? next : '/login';
+        window.location.href = safeNext(next, '/login');
       }, 900);
     } catch (err) {
       setError(err.message || 'Could not update the password.');

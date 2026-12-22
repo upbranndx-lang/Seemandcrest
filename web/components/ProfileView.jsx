@@ -134,7 +134,7 @@ export default function ProfileView() {
                   </li>
                 ))}
               </ul>
-              <p>{order.quantity} × {money(order.total)} · {order.payment}</p>
+              <p>{order.quantity} {order.quantity === 1 ? 'jacket' : 'jackets'} · Total {money(order.total)} · {order.payment}</p>
               <p><a href={`/track-order?code=${encodeURIComponent(order.code)}`}>Track this order</a></p>
             </div>
           </article>

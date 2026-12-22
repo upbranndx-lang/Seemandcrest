@@ -1,4 +1,5 @@
-/* Homepage only. Other routes keep the light theme. */
+/* Site-wide glass theme, matching the homepage. */
+body { background: #F7F7F7; }
 
 .home-glass {
   --ink: #141210;
@@ -517,7 +518,8 @@
 .home-glass .review-who .review-avatar { color: #fff; }
 .home-glass .review-quote { color: #4a453e; }
 .home-glass .reviews .section-head { margin-bottom: 28px; }
-.home-glass .review-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.home-glass .review-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-glass .reviews-empty { color: #4a453e; text-align: center; }
 
 .home-glass .creations-head {
   max-width: 640px;
@@ -696,7 +698,7 @@
   .home-glass .look-split { grid-template-columns: 1fr; gap: 40px; }
 }
 @media (max-width: 900px) {
-  .home-glass .process + .section { margin-top: 0; padding-top: 36px; }
+  .home-glass .process + .section { margin-top: var(--sec-gap); padding-top: 0; }
   .home-glass .process-stage { height: auto; }
   .home-glass .process-wave { display: none; }
   .home-glass .process-steps {
@@ -784,4 +786,322 @@
   .home-glass .site-nav .logo img { height: 64px; }
   .home-glass .site-nav .inner { gap: 8px; }
   .home-glass .nav-cta { padding: 8px 10px; font-size: 11px; }
+}
+
+/* Even rhythm: one gap between sections, tighter gaps inside the top group */
+.home-glass {
+  --sec-gap: clamp(64px, 7vw, 96px);
+  --grp-gap: clamp(24px, 3vw, 36px);
+}
+.home-glass main > * { margin-top: 0; margin-bottom: 0; }
+.home-glass main > * + * { margin-top: var(--sec-gap); }
+.home-glass main > .hero + .trust-strip,
+.home-glass main > .trust-strip + .brand-strip,
+.home-glass main > .brand-strip + .trust { margin-top: var(--grp-gap); }
+.home-glass .hero { margin-top: var(--grp-gap); }
+.home-glass .section,
+.home-glass #materials,
+.home-glass .promise,
+.home-glass .final-cta { padding-top: 0; padding-bottom: 0; }
+.home-glass .brand-strip { padding: 0; }
+.home-glass .trust { padding: 0; }
+.home-glass .process { padding: 0; }
+.home-glass .process + .section { margin-top: var(--sec-gap); }
+.home-glass .promise { padding-top: 0; }
+.home-glass main { padding-bottom: var(--sec-gap); }
+
+.home-glass .pgrid { gap: 40px 24px; }
+.home-glass .sbt-grid { gap: 24px; }
+.home-glass .shop-cats { margin-top: 48px; }
+.home-glass .more-link { margin-top: 36px; }
+@media (max-width: 980px) {
+  .home-glass .pgrid { gap: 32px 20px; }
+  .home-glass .sbt-grid { gap: 20px; }
+}
+@media (max-width: 640px) {
+  .home-glass .pgrid { gap: 28px 14px; }
+  .home-glass .sbt-grid { gap: 14px; }
+  .home-glass .shop-cats { margin-top: 32px; }
+}
+
+/* Inner pages: same wash, glass panels, black pills, and section rhythm */
+.home-glass {
+  --acc: #141210;
+  --acc-2: #141210;
+  --bg: #F7F7F7;
+  --bg-2: rgba(255, 255, 255, 0.45);
+}
+.home-glass main > .cat-hero,
+.home-glass .pp-page > .wrap:first-child,
+.home-glass .lab > .lab-intro { margin-top: var(--grp-gap); }
+.home-glass main > .cat-hero + *,
+.home-glass .pp-page > .wrap + .pp { margin-top: var(--grp-gap); }
+.home-glass .cat-hero,
+.home-glass .cat-subs,
+.home-glass .cat-section,
+.home-glass .cp-sec,
+.home-glass .lab-intro,
+.home-glass .lab-promise { padding-top: 0; padding-bottom: 0; }
+.home-glass .cat-hero .wrap,
+.home-glass .lab-intro {
+  padding: clamp(24px, 4vw, 40px);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 18px 40px -18px rgba(0, 0, 0, 0.28);
+}
+.home-glass .lab-intro { width: min(var(--max), calc(100% - 40px)); margin-inline: auto; }
+.home-glass .cat-hero h1,
+.home-glass .lab-intro h1 { color: #141210; }
+.home-glass .cat-intro,
+.home-glass .lab-lead { color: #4a453e; }
+.home-glass .crumbs a:hover { color: #141210; }
+.home-glass .cat-links a,
+.home-glass .cg-chips button,
+.home-glass .cg-sort select,
+.home-glass .admin-tabs button {
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(20, 18, 16, 0.18);
+  color: #141210;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.home-glass .cat-links a:hover,
+.home-glass .cg-chips button:hover { border-color: #141210; color: #141210; background: #fff; }
+.home-glass .cg-chips button.on,
+.home-glass .admin-tabs button.on {
+  background: #141210;
+  border-color: #141210;
+  color: #fff;
+}
+.home-glass .cg-chips button.on span { color: rgba(255, 255, 255, 0.72); }
+.home-glass .cg-stars span { background: #e0a100; }
+.home-glass .cg-card .product-media {
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.home-glass .cat-subs-grid a,
+.home-glass .cat-mat,
+.home-glass .cat-others-grid a,
+.home-glass .cp-cards > div,
+.home-glass .cp-steps li,
+.home-glass .cp-aside,
+.home-glass .cp-table-wrap,
+.home-glass .ef,
+.home-glass .ef-done,
+.home-glass .sf,
+.home-glass .colp,
+.home-glass .trk-out,
+.home-glass .admin-card,
+.home-glass .cart-list li,
+.home-glass .pp-fit,
+.home-glass .pp-checkout,
+.home-glass .pp-custom,
+.home-glass .lab-promise li,
+.home-glass .qo,
+.home-glass .gal-lb-in {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 18px;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 16px 32px -22px rgba(20, 18, 16, 0.28);
+}
+.home-glass .cat-subs-grid a:hover,
+.home-glass .cat-others-grid a:hover { border-color: rgba(20, 18, 16, 0.28); transform: translateY(-4px); }
+.home-glass .cat-others-grid span,
+.home-glass .cat-faq .section-head a,
+.home-glass .cp-prose a,
+.home-glass .cp-cards a,
+.home-glass .cp-dl a,
+.home-glass .cp-aside a,
+.home-glass .auth-switch a,
+.home-glass .cart-page a,
+.home-glass .profile-page a,
+.home-glass .fqs-empty a,
+.home-glass .qo-note a { color: #141210; }
+.home-glass .cat-diff,
+.home-glass .cp-alt {
+  background: none;
+  border: 0;
+}
+.home-glass .cat-diff-grid {
+  gap: 14px;
+  background: none;
+  border: 0;
+}
+.home-glass .cat-diff-grid > div {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 18px;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 16px 32px -22px rgba(20, 18, 16, 0.28);
+}
+.home-glass .cp-tag {
+  color: #141210;
+  background: rgba(255, 255, 255, 0.55);
+}
+.home-glass .cp-ticks li::before { color: #141210; }
+.home-glass .cp-steps li > span { background: #141210; }
+.home-glass .cp-table thead th { background: rgba(255, 255, 255, 0.45); }
+.home-glass .cp-table tbody tr:hover { background: rgba(255, 255, 255, 0.28); }
+.home-glass .cp-timeline {
+  border: 0;
+  gap: 14px;
+  background: none;
+  overflow: visible;
+}
+.home-glass .cp-timeline div {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 18px;
+}
+.home-glass .cp-timeline strong { color: #141210; }
+.home-glass .ef input,
+.home-glass .ef select,
+.home-glass .ef textarea,
+.home-glass .sf-input input,
+.home-glass .pp-fit input,
+.home-glass .pp-fit select,
+.home-glass .pp-note input,
+.home-glass .pp-checkout input[type="text"],
+.home-glass .pp-checkout input[type="email"],
+.home-glass .admin-card select,
+.home-glass .admin-search input,
+.home-glass .cart-list select,
+.home-glass .fqs-tools input,
+.home-glass .qo-field input[type=text] {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(20, 18, 16, 0.16);
+  border-radius: 12px;
+}
+.home-glass .ef input:focus,
+.home-glass .ef select:focus,
+.home-glass .ef textarea:focus,
+.home-glass .qo-field input:focus { outline-color: #141210; }
+.home-glass .ef-done { background: rgba(255, 255, 255, 0.42); border-color: rgba(255, 255, 255, 0.62); }
+.home-glass .sf-unit button,
+.home-glass .sf-fit button,
+.home-glass .pp-sizes button,
+.home-glass .pp-qty button,
+.home-glass .qo-sizes button {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  color: #141210;
+}
+.home-glass .sf-unit button.on,
+.home-glass .sf-fit button.on,
+.home-glass .pp-sizes button.on,
+.home-glass .qo-sizes button.on {
+  background: #141210;
+  border-color: #141210;
+  color: #fff;
+}
+.home-glass .sf-result {
+  background: #141210;
+  border-radius: 18px;
+}
+.home-glass .colp-media,
+.home-glass .pp-stage,
+.home-glass .qo-media,
+.home-glass .gal-item,
+.home-glass .gal-lb-media {
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 20px;
+}
+.home-glass .pp-thumbs button {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(255, 255, 255, 0.62);
+}
+.home-glass .pp-bullets li::before { background: #141210; }
+.home-glass .pp-custom { color: #141210; }
+.home-glass .pp-custom h2 { color: #141210; }
+.home-glass .pp-custom p { color: #4a453e; }
+.home-glass .pp-custom .btn.acc { background: #141210; border-color: #141210; color: #fff; }
+.home-glass .pp-bulk { color: #141210; }
+.home-glass .trk-steps li.done span,
+.home-glass .trk-steps li.done::before { background: #141210; border-color: #141210; }
+.home-glass .trk-steps li.now span { border-color: #141210; box-shadow: 0 0 0 4px rgba(20, 18, 16, 0.12); }
+.home-glass .lab-kicker,
+.home-glass .lab-steps .n { color: #7a7368; }
+.home-glass .lab-steps { gap: 14px; }
+.home-glass .lab-steps li {
+  padding: 18px 16px;
+  border-top: 0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.62);
+}
+.home-glass .lab-promise ul { gap: 14px; }
+.home-glass .lab-promise li { padding: 18px 16px; }
+.home-glass .final-cta .wrap {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 22px;
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 18px 40px -18px rgba(0, 0, 0, 0.28);
+}
+.home-glass .final-cta .btn.ghost {
+  color: #141210;
+  border-color: rgba(20, 18, 16, 0.18);
+}
+.home-glass .qo-note { background: rgba(255, 255, 255, 0.45); border-radius: 12px; }
+@media (max-width: 560px) {
+  .home-glass .lab-intro { width: calc(100% - 28px); }
+}
+
+/* Keep the varsity studio as its own dark island */
+.home-glass .lab-studio .glass,
+.home-glass #toast.glass,
+.home-glass .lab .dr.glass,
+.home-glass .lab-order .glass,
+.home-glass .lab .modal .glass {
+  background: var(--lab-glass, rgba(38, 36, 40, 0.55));
+  border: 1px solid var(--lab-line, rgba(255, 255, 255, 0.28));
+  border-radius: 22px;
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 18px 40px -18px rgba(0, 0, 0, 0.4);
+  color: #fff;
+}
+.home-glass .lab-studio .btn,
+.home-glass .lab-order .btn,
+.home-glass .lab .dr .btn,
+.home-glass .lab .modal .btn {
+  border: 1px solid var(--lab-line, rgba(255, 255, 255, 0.28));
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 30px;
+  padding: 11px 22px;
+  color: #fff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.home-glass .lab-studio .btn:hover,
+.home-glass .lab-order .btn:hover,
+.home-glass .lab .dr .btn:hover,
+.home-glass .lab-studio .btn:focus-visible,
+.home-glass .lab-order .btn:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--lab-line, rgba(255, 255, 255, 0.28));
+  color: #fff;
+  box-shadow: var(--lab-glow, 0 0 0 1px rgba(255,255,255,.85));
+}
+.home-glass .lab-studio .btn.acc,
+.home-glass .lab-order .btn.acc,
+.home-glass .lab .dr .btn.acc,
+.home-glass .lab .modal .btn.acc,
+.home-glass .lab-studio .btn.acc:hover,
+.home-glass .lab-order .btn.acc:hover,
+.home-glass .lab .dr .btn.acc:hover,
+.home-glass .lab .modal .btn.acc:hover {
+  background: var(--lab-acc, #c8873a);
+  border-color: var(--lab-acc, #c8873a);
+  color: #1a1209;
 }

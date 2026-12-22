@@ -12,7 +12,7 @@ export default function ReviewCards({ reviews, carousel = false }) {
   return (
     <div className={carousel ? 'review-grid review-carousel' : 'review-grid'}>
       {reviews.map((review) => (
-        <article className="review-card" key={review.name}>
+        <article className="review-card" key={review.id || review.slug || review.name}>
           <div className="review-who">
             <span className="review-avatar" aria-hidden="true">{review.initials}</span>
             <div>

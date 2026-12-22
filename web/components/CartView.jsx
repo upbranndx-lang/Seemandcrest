@@ -127,13 +127,12 @@ export default function CartView() {
                 <p>Size {item.size} · ${item.price}</p>
                 <label>
                   Qty
-                  <input
-                    type="number"
-                    min="1"
-                    max="10"
+                  <select
                     value={item.quantity}
                     onChange={(e) => updateCatalogItem(item.slug, item.size, Number(e.target.value))}
-                  />
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </label>
               </div>
               <button type="button" className="btn" onClick={() => removeCatalogItem(item.slug, item.size)}>Remove</button>

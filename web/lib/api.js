@@ -9,6 +9,15 @@ export async function fetchProducts(params = {}) {
   if (!r.ok) throw new Error('products');
   return (await r.json()).products;
 }
+export async function fetchReviews(params = {}) {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') q.set(key, String(value));
+  });
+  const r = await fetch(`${API}/api/reviews${q.toString() ? `?${q}` : ''}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('reviews');
+  return (await r.json()).reviews || [];
+}
 export async function fetchProduct(slug) {
   const r = await fetch(`${API}/api/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
   if (r.status === 404) return null;

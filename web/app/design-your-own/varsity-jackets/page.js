@@ -4,6 +4,7 @@ import DesignLab from '../../../components/DesignLab';
 import Reveal from '../../../components/Reveal';
 import { BRAND } from '../../../lib/jacket';
 import { SITE, socialMeta } from '../../../lib/seo';
+import './designer.css';
 
 const PATH = '/design-your-own/varsity-jackets';
 const URL = `${SITE}${PATH}`;
@@ -25,6 +26,10 @@ export const metadata = {
   ...socialMeta(TITLE, DESCRIPTION, PATH),
 };
 
+// Figtree is the designer's own font, the rest are its lettering choices
+const FONTS =
+  'https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600&family=Syne:wght@700;800&family=Graduate&family=Courgette&family=Merienda+One&family=Satisfy&family=Lobster+Two:wght@700&family=Pinyon+Script&family=Yellowtail&family=Kaushan+Script&family=Bungee&family=Pacifico&family=Oswald:wght@600&family=Rye&family=Alfa+Slab+One&display=swap';
+
 const LAB_JSON = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -43,8 +48,8 @@ const LAB_JSON = {
       name: 'How to design a letterman jacket online',
       description: `Use the ${BRAND} varsity design lab to configure materials, colours, patches, and size.`,
       step: [
-        { '@type': 'HowToStep', name: 'Pick a varsity build', text: 'Choose wool & leather, vegan, heritage, or retro collar.' },
-        { '@type': 'HowToStep', name: 'Set materials and colour', text: 'Select leather type, body colour, hardware, and lining.' },
+        { '@type': 'HowToStep', name: 'Pick a varsity build', text: 'Choose the body material, sleeves, and collar.' },
+        { '@type': 'HowToStep', name: 'Set materials and colour', text: 'Select fabrics, body colour, hardware, and lining.' },
         { '@type': 'HowToStep', name: 'Add names and patches', text: 'Add monogram, patches, and details with live preview.' },
         { '@type': 'HowToStep', name: 'Size and order', text: 'Choose size or custom measure, then place your order.' },
       ],
@@ -66,7 +71,7 @@ const LAB_JSON = {
           name: 'How much does a custom varsity jacket cost?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'The running total updates live as you configure materials and details. Base builds typically start around $219–$359 depending on leather.',
+            text: 'The running total updates live as you configure materials and details.',
           },
         },
         {
@@ -89,6 +94,7 @@ export default async function VarsityDesignPage({ searchParams }) {
 
   return (
     <>
+      <link rel="stylesheet" href={FONTS} precedence="default" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(LAB_JSON) }}

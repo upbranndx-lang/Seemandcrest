@@ -1,4 +1,5 @@
 import './globals.css';
+import './home-glass.css';
 import { DEFS } from '../lib/defs';
 import WhatsAppButton from '../components/WhatsAppButton';
 import CartBoot from '../components/CartBoot';
@@ -40,7 +41,7 @@ export const metadata = {
   alternates: { canonical: '/' },
 };
 
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#f7f5f2' };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#F7F7F7' };
 
 export default function RootLayout({ children }) {
   return (
@@ -56,7 +57,10 @@ export default function RootLayout({ children }) {
       <body>
         <div dangerouslySetInnerHTML={{ __html: DEFS }} />
         <CartBoot />
-        {children}
+        <div className="home-glass">
+          <div className="wash" aria-hidden="true" />
+          {children}
+        </div>
         <WhatsAppButton />
       </body>
     </html>
