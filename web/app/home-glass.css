@@ -832,18 +832,14 @@ body { background: #F7F7F7; }
   --bg-2: rgba(255, 255, 255, 0.45);
 }
 .home-glass main > .cat-hero,
-.home-glass .pp-page > .wrap:first-child,
-.home-glass .lab > .lab-intro { margin-top: var(--grp-gap); }
+.home-glass .pp-page > .wrap:first-child { margin-top: var(--grp-gap); }
 .home-glass main > .cat-hero + *,
 .home-glass .pp-page > .wrap + .pp { margin-top: var(--grp-gap); }
 .home-glass .cat-hero,
 .home-glass .cat-subs,
 .home-glass .cat-section,
-.home-glass .cp-sec,
-.home-glass .lab-intro,
-.home-glass .lab-promise { padding-top: 0; padding-bottom: 0; }
-.home-glass .cat-hero .wrap,
-.home-glass .lab-intro {
+.home-glass .cp-sec { padding-top: 0; padding-bottom: 0; }
+.home-glass .cat-hero .wrap {
   padding: clamp(24px, 4vw, 40px);
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.16);
@@ -852,11 +848,8 @@ body { background: #F7F7F7; }
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 18px 40px -18px rgba(0, 0, 0, 0.28);
 }
-.home-glass .lab-intro { width: min(var(--max), calc(100% - 40px)); margin-inline: auto; }
-.home-glass .cat-hero h1,
-.home-glass .lab-intro h1 { color: #141210; }
-.home-glass .cat-intro,
-.home-glass .lab-lead { color: #4a453e; }
+.home-glass .cat-hero h1 { color: #141210; }
+.home-glass .cat-intro { color: #4a453e; }
 .home-glass .crumbs a:hover { color: #141210; }
 .home-glass .cat-links a,
 .home-glass .cg-chips button,
@@ -900,7 +893,6 @@ body { background: #F7F7F7; }
 .home-glass .pp-fit,
 .home-glass .pp-checkout,
 .home-glass .pp-custom,
-.home-glass .lab-promise li,
 .home-glass .qo,
 .home-glass .gal-lb-in {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
@@ -1026,18 +1018,6 @@ body { background: #F7F7F7; }
 .home-glass .trk-steps li.done span,
 .home-glass .trk-steps li.done::before { background: #141210; border-color: #141210; }
 .home-glass .trk-steps li.now span { border-color: #141210; box-shadow: 0 0 0 4px rgba(20, 18, 16, 0.12); }
-.home-glass .lab-kicker,
-.home-glass .lab-steps .n { color: #7a7368; }
-.home-glass .lab-steps { gap: 14px; }
-.home-glass .lab-steps li {
-  padding: 18px 16px;
-  border-top: 0;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
-  border: 1px solid rgba(255, 255, 255, 0.62);
-}
-.home-glass .lab-promise ul { gap: 14px; }
-.home-glass .lab-promise li { padding: 18px 16px; }
 .home-glass .final-cta .wrap {
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.72);
@@ -1051,16 +1031,10 @@ body { background: #F7F7F7; }
   border-color: rgba(20, 18, 16, 0.18);
 }
 .home-glass .qo-note { background: rgba(255, 255, 255, 0.45); border-radius: 12px; }
-@media (max-width: 560px) {
-  .home-glass .lab-intro { width: calc(100% - 28px); }
-}
 
 /* Keep the varsity studio as its own dark island */
 .home-glass .lab-studio .glass,
-.home-glass #toast.glass,
-.home-glass .lab .dr.glass,
-.home-glass .lab-order .glass,
-.home-glass .lab .modal .glass {
+.home-glass #toast.glass {
   background: var(--lab-glass, rgba(38, 36, 40, 0.55));
   border: 1px solid var(--lab-line, rgba(255, 255, 255, 0.28));
   border-radius: 22px;
@@ -1069,10 +1043,7 @@ body { background: #F7F7F7; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 18px 40px -18px rgba(0, 0, 0, 0.4);
   color: #fff;
 }
-.home-glass .lab-studio .btn,
-.home-glass .lab-order .btn,
-.home-glass .lab .dr .btn,
-.home-glass .lab .modal .btn {
+.home-glass .lab-studio .btn {
   border: 1px solid var(--lab-line, rgba(255, 255, 255, 0.28));
   background: rgba(255, 255, 255, 0.1);
   border-radius: 30px;
@@ -1082,23 +1053,14 @@ body { background: #F7F7F7; }
   -webkit-backdrop-filter: none;
 }
 .home-glass .lab-studio .btn:hover,
-.home-glass .lab-order .btn:hover,
-.home-glass .lab .dr .btn:hover,
-.home-glass .lab-studio .btn:focus-visible,
-.home-glass .lab-order .btn:focus-visible {
+.home-glass .lab-studio .btn:focus-visible {
   background: rgba(255, 255, 255, 0.1);
   border-color: var(--lab-line, rgba(255, 255, 255, 0.28));
   color: #fff;
   box-shadow: var(--lab-glow, 0 0 0 1px rgba(255,255,255,.85));
 }
 .home-glass .lab-studio .btn.acc,
-.home-glass .lab-order .btn.acc,
-.home-glass .lab .dr .btn.acc,
-.home-glass .lab .modal .btn.acc,
-.home-glass .lab-studio .btn.acc:hover,
-.home-glass .lab-order .btn.acc:hover,
-.home-glass .lab .dr .btn.acc:hover,
-.home-glass .lab .modal .btn.acc:hover {
+.home-glass .lab-studio .btn.acc:hover {
   background: var(--lab-acc, #c8873a);
   border-color: var(--lab-acc, #c8873a);
   color: #1a1209;
@@ -1136,3 +1098,65 @@ body { background: #F7F7F7; }
   .home-glass select:not(.admin-app *) option:checked:focus-visible { outline: 2px solid #141210; outline-offset: 1px; }
   .home-glass select:not(.admin-app *) option::checkmark { display: none; }
 }
+
+/* Footer buttons: --acc is near-black here, so on the dark footer they need their own colours. */
+.home-glass .site-footer .btn.acc { background: #fff; border-color: #fff; color: #141210; }
+.home-glass .site-footer .btn.acc:is(:hover, :focus-visible) { background: #e4e6ea; border-color: #e4e6ea; color: #141210; }
+.home-glass .site-footer .ft-ghost { background: transparent; border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+.home-glass .site-footer .ft-ghost:is(:hover, :focus-visible) { background: #fff; color: #141210; }
+
+/* Menu bar on phones and tablets: logo left, round icon buttons right, glass menu below */
+.nav-icon, .nav-foot { display: none; }
+@media (max-width: 1080px) {
+  .home-glass .site-nav .inner { min-height: 76px; gap: 8px; }
+  .home-glass .site-nav .logo img { height: 74px; padding-inline: 0; }
+  .nav-icon { display: block; }
+  .site-nav .nav-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .site-nav .nav-account { margin-left: 0; gap: 8px; }
+  .home-glass .site-nav :is(.cart-btn, .nav-link, .nav-toggle) {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.6);
+    color: #141210;
+    box-shadow: 0 6px 16px -10px rgba(20, 18, 16, 0.5);
+  }
+  .home-glass .site-nav .cart-btn .badge { top: -3px; right: -4px; background: #141210; box-shadow: 0 0 0 2px #fff; }
+  .home-glass .site-nav .nav-toggle { background: #141210; border-color: #141210; }
+  .home-glass .nav-toggle span { position: relative; height: 2px; border-radius: 2px; background: #fff; box-shadow: 0 -5px 0 #fff, 0 5px 0 #fff; transition: transform 0.25s; }
+  .home-glass .nav-toggle span::after { content: ""; position: absolute; inset: 0; border-radius: 2px; background: #fff; }
+  .home-glass .open .nav-toggle span { box-shadow: none; transform: rotate(45deg); }
+  .home-glass .open .nav-toggle span::after { transform: rotate(90deg); }
+
+  /* a blurred bar would stop the menu inside it from blurring the page */
+  .home-glass .site-nav.open { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .home-glass .site-nav .links {
+    top: calc(100% + 1px);
+    padding: 6px max(20px, calc((100% - var(--max)) / 2)) 24px;
+    border: 0;
+    border-radius: 0 0 26px 26px;
+    background: rgba(255, 255, 255, 0.84);
+    -webkit-backdrop-filter: blur(26px) saturate(135%);
+    backdrop-filter: blur(26px) saturate(135%);
+    box-shadow: 0 0 0 100vmax rgba(16, 20, 36, 0.38);
+    clip-path: inset(0 -100vmax -100vmax);
+    max-height: calc(100dvh - 77px);
+    overscroll-behavior: contain;
+  }
+  .home-glass .mbtn { min-height: 56px; padding: 0; color: #141210; font-size: 18px; font-weight: 700; }
+  .home-glass .mtog { width: 48px; height: 48px; margin-right: -14px; color: #141210; }
+  .mchev { width: 18px; height: 18px; }
+  .home-glass .mdrop { padding: 0 0 16px; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+  .home-glass .mnu.open .mdrop { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .home-glass .mdrop a { display: flex; align-items: center; min-height: 46px; padding: 8px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px rgba(20, 18, 16, 0.1); font-size: 14px; font-weight: 600; line-height: 1.25; }
+  .home-glass .mdrop a:is(:hover, :focus-visible, .on) { background: #141210; color: #fff; }
+  .site-nav .nav-foot { display: flex; margin-top: 20px; min-height: 52px; font-size: 15px; }
+}
+@media (min-width: 641px) and (max-width: 1080px) { .site-nav .nav-foot { display: none; } }
+@media (max-width: 640px) { .home-glass .site-nav .nav-design { display: none; } }

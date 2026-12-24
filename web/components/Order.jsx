@@ -1,21 +1,26 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { store, useStore } from '../lib/store';
+import { useEffect, useRef, useState } from 'react';
+import { go, store, useStore } from '../lib/store';
 import { BRAND } from '../lib/jacket';
 import { active, jacketSVG, merge, orderItem, spec } from '../lib/designer-model';
 import { postOrder } from '../lib/api';
 import { prefillCustomer, watchSession } from '../lib/account';
 
 const WA = process.env.NEXT_PUBLIC_WHATSAPP || 'PLACEHOLDER_NUMBER';
-const RX = { email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/, phone: /^\+?[\d\s()-]{7,}$/ };
-const FIELDS = [
-  ['name', 'Full name*'],
-  ['phone', 'Phone / WhatsApp*'],
-  ['email', 'Email*'],
-  ['country', 'Country*'],
-  ['city', 'City*'],
-  ['address', 'Full address*'],
+const RX = { email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/, phone: /^\+?[\d\s()-]{7,20}$/ };
+// key, label, autofill, longest and shortest value the server accepts
+const CONTACT = [
+  ['name', 'Full name', 'name', 80, 2],
+  ['phone', 'Phone / WhatsApp', 'tel', 20, 7],
+  ['email', 'Email', 'email', 120, 5],
 ];
+const DELIVERY = [
+  ['country', 'Country', 'country-name', 60, 2],
+  ['city', 'City', 'address-level2', 60, 2],
+  ['address', 'Full address', 'street-address', 200, 5],
+];
+const FIELDS = [...CONTACT, ...DELIVERY];
+const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
 
 export default function Order() {
   const { designs } = useStore(); // the designer's cart: [{ s: design, price }]
@@ -38,21 +43,30 @@ export default function Order() {
   const [eta, setEta] = useState('');
   const [res, setRes] = useState(null);
   const [err, setErr] = useState('');
+  const [failed, setFailed] = useState(false); // the server refused or was not reached
   const [busy, setBusy] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const done = useRef(null);
   useEffect(() => {
     setMounted(true);
     setEta(new Date(Date.now() + 14 * 864e5).toDateString());
     return watchSession((session) => session && setF((current) => prefillCustomer(current, session.user)));
   }, []);
 
+  useEffect(() => {
+    if (res) done.current.showModal();
+  }, [res]);
+
   const msg = (k) => {
     const v = f[k].trim();
-    return !v ? 'Required' : RX[k] && !RX[k].test(v) ? 'Enter a valid ' + k : '';
+    if (!v) return 'Required';
+    if (RX[k]) return RX[k].test(v) ? '' : 'Enter a valid ' + k;
+    return v.length < FIELDS.find(([key]) => key === k)[4] ? 'Too short' : '';
   };
-  const ok = FIELDS.every(([k]) => !msg(k)) && f.ack && n > 0 && n <= 10;
-  const on = (k) => (e) =>
+  const on = (k) => (e) => {
+    setErr('');
     setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  };
   const total = designs.reduce((a, it) => a + it.price, 0) * qty;
   const waLink = (id) =>
     `https://wa.me/${WA}?text=` +
@@ -63,9 +77,18 @@ export default function Order() {
   const submit = async (e) => {
     e.preventDefault();
     setTouched(Object.fromEntries(FIELDS.map(([k]) => [k, 1])));
-    if (!ok) return;
+    const bad = FIELDS.find(([k]) => msg(k));
+    if (bad) {
+      setErr('');
+      e.currentTarget.elements[bad[0]].focus();
+      return;
+    }
+    if (!n) return setErr('Your cart is empty. Add a jacket in the designer first.');
+    if (n > 10) return setErr('Up to 10 jackets per order. Remove some from the cart first.');
+    if (!f.ack) return setErr('Please confirm that your order is made to order.');
     setBusy(true);
     setErr('');
+    setFailed(false);
     const sent = designs;
     try {
       const r = await postOrder({
@@ -87,129 +110,133 @@ export default function Order() {
       store.api?.removeDesigns(sent);
     } catch (x) {
       setErr(x.message);
+      setFailed(true);
     }
     setBusy(false);
   };
 
+  const field = ([k, label, auto, max]) => {
+    const bad = touched[k] ? msg(k) : '';
+    return (
+      <div className={`acct-field ${k}`} key={k}>
+        <label className="acct-label" htmlFor={`o-${k}`}>{label}</label>
+        <input
+          id={`o-${k}`}
+          name={k}
+          type={{ email: 'email', phone: 'tel' }[k] || 'text'}
+          autoComplete={auto}
+          maxLength={max}
+          value={f[k]}
+          onChange={on(k)}
+          onBlur={() => setTouched({ ...touched, [k]: 1 })}
+          aria-invalid={!!bad}
+          aria-describedby={bad ? `o-${k}-e` : undefined}
+        />
+        {bad && <small className="lab-bad" id={`o-${k}-e`}>{bad}</small>}
+      </div>
+    );
+  };
+
   return (
-    <section id="order" className="lab-order section rv">
-      <div className="wrap">
-        <div className="section-head">
-          <h2>Order your design</h2>
-          <p>
-            Review the live total, confirm fit, and place the order. Made to order — typical production
-            10–12 days.
-          </p>
-        </div>
-        <div id="ord">
-          <div id="sum" className="glass" suppressHydrationWarning>
-            <h3 style={{ marginBottom: 10 }}>Your {n > 1 ? `${n} designs` : 'design'}</h3>
-            {!mounted ? (
-              <p style={{ color: 'rgba(255,255,255,.55)' }}>Loading your design…</p>
-            ) : n ? (
-              <>
+    <section id="order" className="wrap lab-order lab-glass" aria-labelledby="order-heading">
+      <div className="lab-order-head">
+        <h2 id="order-heading">Order your design</h2>
+        <p>Every jacket in your cart goes into one order. No account needed, and production usually takes 10–12 days.</p>
+      </div>
+
+      <div className="lab-order-cols">
+        <aside className="lab-sum" aria-label="Your jackets">
+          <h3>{n > 1 ? `Your ${n} jackets` : 'Your jacket'}</h3>
+          {!mounted ? (
+            <p>Loading your design…</p>
+          ) : n ? (
+            <>
+              <ul>
                 {designs.map((it, i) => (
-                  <div key={i} style={{ marginBottom: 18 }}>
-                    <div className="pv" dangerouslySetInnerHTML={{ __html: jacketSVG(it.s) }} />
-                    <ul>
-                      {spec(it.s)
-                        .split('\n')
-                        .map((x, j) => (
-                          <li key={j}>{x}</li>
-                        ))}
-                      <li>${it.price}</li>
-                    </ul>
-                  </div>
+                  <li key={i}>
+                    <div className="lab-thumb" dangerouslySetInnerHTML={{ __html: jacketSVG(it.s) }} />
+                    <div>
+                      <strong>{it.s.name}</strong>
+                      <p>{it.s.body} · {it.s.size === 'Custom' ? 'custom fit' : `size ${it.s.size}`}</p>
+                      <details>
+                        <summary>Full details</summary>
+                        {spec(it.s).split('\n').slice(1).map((x, j) => <p key={j}>{x}</p>)}
+                      </details>
+                    </div>
+                    <b>${it.price}</b>
+                  </li>
                 ))}
-                <p style={{ marginTop: 10 }}>
-                  Total <b className="acc-text">${total}</b> · Est. delivery {eta}
-                </p>
-              </>
-            ) : (
-              <p style={{ color: 'rgba(255,255,255,.72)' }}>
-                Your cart is empty. Pick a size in the designer&apos;s Size tab and add your jacket.
-              </p>
-            )}
-            {n > 10 && <p className="e">Up to 10 jackets per order. Remove some from the cart first.</p>}
-          </div>
-          <form className="glass" onSubmit={submit} noValidate>
-            {FIELDS.map(([k, l]) => (
-              <div className="f" key={k}>
-                <input
-                  name={k}
-                  placeholder=" "
-                  value={f[k]}
-                  onChange={on(k)}
-                  onBlur={() => setTouched({ ...touched, [k]: 1 })}
-                />
-                <label>{l}</label>
-                <div className="e">{touched[k] ? msg(k) : ''}</div>
+              </ul>
+              <div className="pp-qty">
+                Quantity{n > 1 ? ' of each' : ''}
+                <button type="button" aria-label="One less" disabled={qty <= 1} onClick={() => setQty(qty - 1)}>−</button>
+                <span aria-live="polite">{qty}</span>
+                <button type="button" aria-label="One more" disabled={qty >= maxQty} onClick={() => setQty(qty + 1)}>+</button>
               </div>
-            ))}
-            <div className="chips" style={{ alignItems: 'center' }}>
-              Quantity{n > 1 ? ' of each' : ''}{' '}
-              <button type="button" className="c" onClick={() => setQty(Math.max(1, qty - 1))}>
-                −
-              </button>
-              <b>{qty}</b>
-              <button type="button" className="c" onClick={() => setQty(Math.min(maxQty, qty + 1))}>
-                +
-              </button>
-            </div>
-            <div className="f">
-              <textarea placeholder=" " rows={2} value={f.notes} onChange={on('notes')} />
-              <label>Notes (spelling, embroidery sheet, rush)</label>
-            </div>
-            <div className="chips">
-              {['Cash on delivery', 'Bank transfer', 'Card'].map((p) => (
+              <dl>
+                <div><dt>Estimated delivery</dt><dd>{eta}</dd></div>
+                <div className="lab-total"><dt>Total</dt><dd>${total}</dd></div>
+              </dl>
+              {n > 10 && <p className="lab-bad">Up to 10 jackets per order. Remove some from the cart first.</p>}
+              <button type="button" className="btn" onClick={() => store.api?.openCart()}>Edit cart</button>
+            </>
+          ) : (
+            <>
+              <img src="/images/varsity-sketch.jpg" width="1000" height="1000" alt="" />
+              <p>Your cart is empty. Pick a size in the designer’s Size tab, then add your jacket to the cart.</p>
+              <button type="button" className="btn" onClick={() => go('vd')}>Go to the designer</button>
+            </>
+          )}
+        </aside>
+
+        <form className="acct-form" onSubmit={submit} noValidate>
+          <fieldset>
+            <legend>Contact</legend>
+            {CONTACT.map(field)}
+          </fieldset>
+          <fieldset>
+            <legend>Delivery</legend>
+            {DELIVERY.map(field)}
+          </fieldset>
+          <fieldset>
+            <legend>Payment</legend>
+            <div className="pp-pay">
+              {PAYMENTS.map((p) => (
                 <label key={p}>
-                  <input
-                    type="radio"
-                    name="pay"
-                    checked={f.pay === p}
-                    onChange={() => setF({ ...f, pay: p })}
-                  />{' '}
+                  <input type="radio" name="pay" checked={f.pay === p} onChange={() => setF({ ...f, pay: p })} />
                   {p}
                 </label>
               ))}
             </div>
-            <label>
-              <input type="checkbox" checked={f.ack} onChange={on('ack')} /> I understand this is made
-              to order
-            </label>
-            {err && (
-              <div className="e">
-                {err} —{' '}
-                <a href={waLink()} target="_blank" rel="noopener noreferrer">
-                  send on WhatsApp instead
-                </a>
-              </div>
-            )}
-            <button type="submit" className="btn acc" disabled={!ok || busy}>
-              {busy ? 'Placing…' : 'Place order'}
-            </button>
-          </form>
-        </div>
-      </div>
-      <div className={'modal' + (res ? ' open' : '')}>
-        <div className="glass">
-          <h2>Order received</h2>
-          <p style={{ marginBottom: 18 }}>Your order ID is {res?.id} · ${res?.total}</p>
-          {res?.art && <p style={{ marginBottom: 18 }}>Please send us your artwork file on WhatsApp with this order ID.</p>}
-          <a
-            className="btn acc"
-            href={res?.wa}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ textDecoration: 'none', display: 'inline-block' }}
-          >
-            Send on WhatsApp
-          </a>{' '}
-          <button type="button" className="btn" onClick={() => setRes(null)}>
-            Close
+          </fieldset>
+          <div className="acct-field">
+            <label className="acct-label" htmlFor="o-notes">Notes (optional)</label>
+            <textarea id="o-notes" rows={3} maxLength={1000} value={f.notes} onChange={on('notes')} aria-describedby="o-notes-h" />
+            <small id="o-notes-h">Name spellings, an embroidery sheet, or a date you need it by.</small>
+          </div>
+          <label className="pp-ack">
+            <input type="checkbox" checked={f.ack} onChange={on('ack')} />
+            I understand this is made to order
+          </label>
+          {err && (
+            <p className="acct-alert bad" role="alert">
+              {err}{' '}
+              {failed && <a href={waLink()} target="_blank" rel="noopener noreferrer">Send it on WhatsApp instead</a>}
+            </p>
+          )}
+          <button type="submit" className="btn acc" disabled={busy}>
+            {busy ? 'Placing…' : n ? `Place order · $${total}` : 'Place order'}
           </button>
-        </div>
+        </form>
       </div>
+
+      <dialog ref={done} className="lab-done" aria-labelledby="done-heading" onClose={() => setRes(null)}>
+        <h2 id="done-heading">Order received</h2>
+        <p>Your order number is <strong>{res?.id}</strong>. Total ${res?.total}.</p>
+        {res?.art && <p>Please send us your artwork file on WhatsApp with this order number.</p>}
+        <a className="btn acc" href={res?.wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
+        <button type="button" className="btn" onClick={() => done.current.close()}>Close</button>
+      </dialog>
     </section>
   );
 }

@@ -60,9 +60,6 @@
 #vd#vd .hs:hover .tip{opacity:1;transform:translate(0,-50%)}
 
 /* top */
-#vd#vd #logo{left:30px;top:18px;display:flex;flex-direction:column;gap:6px;color:#fff;text-decoration:none}
-#vd#vd #logo b{font:800 30px/1 Syne,sans-serif;letter-spacing:-.03em;white-space:nowrap}
-#vd#vd #logo span{font-size:13px;letter-spacing:.16em;color:var(--ink-2)}
 #vd#vd #tabs{left:410px;top:22px;width:720px;height:54px;border-radius:30px;padding:4px;display:flex}
 #vd#vd #tabs button{flex:1;height:44px;border-radius:24px;font-size:16px;letter-spacing:.05em;color:var(--ink-2);position:relative;z-index:1;transition:color .3s}
 #vd#vd #tabs button.on{color:#fff}
@@ -118,7 +115,7 @@
 
 /* panel */
 #vd#vd #panel{left:1112px;top:96px;width:464px;height:680px;padding:22px 18px 18px;overflow:hidden}
-#vd#vd .view{position:absolute;inset:22px 18px 18px;display:flex;flex-direction:column;opacity:0;transform:translateX(30px);pointer-events:none;transition:transform .55s cubic-bezier(.7,0,.2,1),opacity .4s;overflow-y:auto;scrollbar-width:none}
+#vd#vd .view{position:absolute;inset:22px 0 18px;padding:0 18px;/* side room, or the scroll box cuts the glow */display:flex;flex-direction:column;opacity:0;transform:translateX(30px);pointer-events:none;transition:transform .55s cubic-bezier(.7,0,.2,1),opacity .4s;overflow-y:auto;scrollbar-width:none}
 #vd#vd .view::-webkit-scrollbar{display:none}
 #vd#vd .view.on{opacity:1;transform:none;pointer-events:auto}
 #vd#vd h3{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;font-weight:400;text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;flex:none}
@@ -263,7 +260,6 @@
 
 /* phone and tablet layout: lib/designer.js sets .m below 960px */
 #vd#vd.m #stage{position:relative;left:auto;width:auto;max-width:720px;height:auto;margin:0 auto;padding:8px;transform:none;display:grid;gap:8px;grid-template:"prof prof" auto "model model" auto "tabs tabs" auto "side side" auto "panel panel" auto "rand save" auto "real real" auto "filt filt" auto/minmax(0,1fr) minmax(0,1fr)}
-#vd#vd.m #logo{display:none}
 #vd#vd.m #profile,#vd#vd.m #tabs,#vd#vd.m #side,#vd#vd.m #rand,#vd#vd.m #panel,#vd#vd.m #save,#vd#vd.m #real,#vd#vd.m #filt,#vd#vd.m #modelWrap,#vd#vd.m #icons,#vd#vd.m #ctrl{position:relative;left:auto;right:auto;top:auto;width:auto;min-width:0}
 #vd#vd.m #profile{grid-area:prof;height:64px;gap:12px;padding:0 10px;border-radius:18px}
 #vd#vd.m #ava{width:46px;height:46px;border-radius:12px}
@@ -291,7 +287,7 @@
 #vd#vd.m #side .sb.on{background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.85)}
 #vd#vd.m #sideInd{display:none}
 #vd#vd.m #panel{grid-area:panel;height:clamp(270px,36svh,560px);padding:0}
-#vd#vd.m .view{inset:14px 12px}
+#vd#vd.m .view{inset:14px 0;padding:0 12px}
 #vd#vd.m .cat{width:auto;flex:1}
 #vd#vd.m .opt{padding:11px 14px}
 #vd#vd.m .sws.wrap{gap:10px}
@@ -311,4 +307,3 @@
 #vd#vd.m .ls .x{width:30px;height:30px;line-height:30px;font-size:16px;opacity:1}
 #vd#vd.m #toast{left:50%;top:80px;width:max-content;max-width:calc(100% - 16px);white-space:normal}
 #vd#vd.m #ddList{background:rgba(38,36,40,.94)}
-#order{scroll-margin-top:110px}

@@ -4,7 +4,9 @@ import DesignLab from '../../../components/DesignLab';
 import Reveal from '../../../components/Reveal';
 import { BRAND } from '../../../lib/jacket';
 import { SITE, socialMeta } from '../../../lib/seo';
+import '../../account.css';
 import './designer.css';
+import './lab.css';
 
 const PATH = '/design-your-own/varsity-jackets';
 const URL = `${SITE}${PATH}`;

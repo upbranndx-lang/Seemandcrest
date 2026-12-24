@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore, store } from '../lib/store';
 import { MENUS, DESIGN } from '../lib/menus';
 import AccountNav from './AccountNav';
+import { BagIcon } from './NavIcons';
 
 const canHover = () => matchMedia('(hover: hover) and (min-width: 1081px)').matches;
 
@@ -24,8 +25,8 @@ export default function Nav({ variant = 'home', current }) {
   const close = () => { setOpen(false); setMenu(null); };
 
   useEffect(() => {
-    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setMenu(null); };
-    const onKey = (e) => { if (e.key === 'Escape') setMenu(null); };
+    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) close(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('pointerdown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -93,6 +94,7 @@ export default function Nav({ variant = 'home', current }) {
               </div>
             );
           })}
+          {lab ? null : <a className="btn acc nav-foot" href={DESIGN}>Design your jacket</a>}
         </nav>
         {lab ? (
           <button
@@ -102,11 +104,12 @@ export default function Nav({ variant = 'home', current }) {
             onClick={() => store.api?.openCart()}
             aria-label={`Open cart, ${designs.length} items`}
           >
-            Cart
+            <BagIcon />
+            <span className="nav-text">Cart</span>
             {designs.length > 0 ? <span className="badge" id="badge">{designs.length}</span> : null}
           </button>
         ) : (
-          <a className="btn acc nav-cta" href={DESIGN}>
+          <a className="btn acc nav-cta nav-design" href={DESIGN}>
             Design your jacket
           </a>
         )}

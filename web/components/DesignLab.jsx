@@ -2,12 +2,20 @@
 import VarsityDesigner from './VarsityDesigner';
 import Order from './Order';
 import { SEED } from '../lib/seed';
+import { go } from '../lib/store';
 
 const LAB_STEPS = [
-  { t: 'Pick a build', d: 'Wool, leather, satin, fleece and more — always a varsity.' },
-  { t: 'Dial materials & colour', d: 'Fabrics, colours, hardware, lining — price updates live.' },
-  { t: 'Add identity', d: 'Names, letters, patches. Preview is your design proof.' },
-  { t: 'Size & checkout', d: 'Standard or custom measure, add each jacket to the cart, then order them all together.' },
+  { t: 'Pick a build', d: 'Wool, leather, satin, fleece and more.' },
+  { t: 'Set the colours', d: 'Body, sleeves, knit, buttons and lining.' },
+  { t: 'Make it yours', d: 'Add names, letters, symbols or your own art.' },
+  { t: 'Size and order', d: 'Add each jacket to the cart, then order them together.' },
+];
+
+const LAB_POINTS = [
+  { t: 'The price is the real price', d: 'It updates with every choice you make and shows what each part costs.' },
+  { t: 'Only varsity options', d: 'Every material, collar and cuff here belongs on a letterman jacket.' },
+  { t: 'One page, one order', d: 'Design as many as ten jackets, then send them all in a single order on this page.' },
+  { t: 'A size that fits', d: 'Use the size guide, or enter your own measurements in the Size tab.' },
 ];
 
 const LAB_FAQS = [
@@ -52,24 +60,28 @@ export default function DesignLab({ start, type }) {
 
   return (
     <div className="lab">
-      <section className="lab-intro wrap">
-        <p className="lab-kicker">Design lab · Varsity only</p>
-        <h1>Design your own varsity jacket</h1>
-        <p className="lab-lead">
-          Live 3D-style preview, honest pricing, and checkout on one page.
-          {startLabel ? (
-            <>
-              {' '}
-              Starting from <strong>{startLabel}</strong> — change anything.
-            </>
-          ) : (
-            <> Choose a build, then refine leather, colours, patches, and fit.</>
-          )}
-        </p>
-        <ol className="lab-steps">
-          {LAB_STEPS.map((s, i) => (
+      <section className="wrap lab-hero">
+        <div className="lab-hero-text lab-glass">
+          <h1>Design your own varsity jacket</h1>
+          <p>
+            {startLabel ? (
+              <>
+                Starting from <strong>{startLabel}</strong>. Change anything you like, watch the jacket and
+                the price update, then order it on this page.
+              </>
+            ) : (
+              <>Choose the materials, colours and patches, watch the jacket and the price update, then order it on this page.</>
+            )}
+          </p>
+          <div className="lab-hero-row">
+            <button type="button" className="btn acc" onClick={() => go('vd')}>Start designing</button>
+            <button type="button" className="btn" onClick={() => go('order')}>Go to order form</button>
+          </div>
+        </div>
+        <img src="/images/creation-group.jpg" fetchPriority="high" width="1152" height="864" alt="Three friends wearing varsity jackets in navy, green and burgundy" />
+        <ol className="lab-glass">
+          {LAB_STEPS.map((s) => (
             <li key={s.t}>
-              <span className="n">{String(i + 1).padStart(2, '0')}</span>
               <strong>{s.t}</strong>
               <span>{s.d}</span>
             </li>
@@ -79,40 +91,35 @@ export default function DesignLab({ start, type }) {
 
       <VarsityDesigner />
 
-      <section className="lab-promise wrap">
-        <h2>Built to beat the usual design-lab traps</h2>
-        <ul>
-          <li>
-            <strong>Honest totals</strong> — live price with a clear breakdown. No $130→$52 theatre.
-          </li>
-          <li>
-            <strong>Varsity-locked</strong> — no hunting through hoodies and coach jackets to find letterman.
-          </li>
-          <li>
-            <strong>Checkout here</strong> — save, cart, and order without bouncing to a separate PDP maze.
-          </li>
-          <li>
-            <strong>Size clarity</strong> — guide + custom measure in the same Size tab you already use.
-          </li>
-        </ul>
-      </section>
-
       <Order />
 
-      <section className="section lab-faq" id="lab-faq" aria-labelledby="lab-faq-heading">
-        <div className="wrap">
-          <div className="section-head">
-            <h2 id="lab-faq-heading">Design lab FAQ</h2>
-            <p>Straight answers before you cut fabric.</p>
-          </div>
-          <div className="faq">
-            {LAB_FAQS.map((item) => (
-              <details key={item.q}>
-                <summary>{item.q}</summary>
-                <p>{item.a}</p>
-              </details>
+      <section className="wrap lab-why">
+        <img src="/images/creation-back.jpg" width="1152" height="864" loading="lazy" alt="Blue and gold varsity jacket with Dream Big stitched across the back" />
+        <div className="lab-glass">
+          <h2>Made to order, priced as you build</h2>
+          <ul>
+            {LAB_POINTS.map((p) => (
+              <li key={p.t}>
+                <strong>{p.t}</strong>
+                <span>{p.d}</span>
+              </li>
             ))}
-          </div>
+          </ul>
+        </div>
+      </section>
+
+      <section className="wrap lab-faq lab-glass" id="lab-faq" aria-labelledby="lab-faq-heading">
+        <div>
+          <h2 id="lab-faq-heading">Questions before you order</h2>
+          <p>Something else on your mind? <a href="/contact-us">Contact us</a> and we will help.</p>
+        </div>
+        <div className="faq">
+          {LAB_FAQS.map((item) => (
+            <details key={item.q}>
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
         </div>
       </section>
     </div>

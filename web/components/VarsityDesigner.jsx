@@ -20,7 +20,6 @@ export default function VarsityDesigner() {
           <div id="modelInner"><div id="breath"><div id="figs"></div><div id="scan"></div><div id="hotspots"></div></div></div>
         </div>
 
-        <a id="logo" href="/"><b>SEAM &amp; CREST</b><span>DESIGN YOUR VARSITY</span></a>
         <div id="tabs" className="glass"><span id="tabInd" className="pill-on"></span></div>
         <div id="icons"></div>
         <div id="more" className="glass">
