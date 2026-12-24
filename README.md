@@ -28,10 +28,12 @@ npm install && npm run dev             # http://localhost:4000
 - `POST /api/enquiries`
 - `POST /api/newsletter`
 - Admin, header `Authorization: Bearer <supabase access token>` for an email listed in `ADMIN_EMAILS`:
-  - `GET /api/orders`
+  - `GET /api/admin/summary`
+  - `GET /api/orders[?q=&status=&offset=&limit=]`, `GET /api/orders/:code`
   - `PATCH /api/orders/:code` `{ "status": "confirmed" }`
-  - `GET /api/enquiries`
-  - `GET /api/newsletter`
+  - `GET /api/enquiries[?q=&status=&offset=&limit=]`, `PATCH /api/enquiries/:id` `{ "status": "replied" }`, `DELETE /api/enquiries/:id`
+  - `GET /api/newsletter[?q=&offset=&limit=]`, `DELETE /api/newsletter/:id`
+  - `GET/POST /api/admin/reviews`, `PATCH/DELETE /api/admin/reviews/:id`
   - `GET /api/admin/products`
   - `POST /api/admin/products`
   - `PATCH /api/admin/products/:slug`
@@ -39,7 +41,7 @@ npm install && npm run dev             # http://localhost:4000
   - `POST /api/admin/products/:slug/images` raw JPG, PNG, or WebP body
   - `DELETE /api/admin/products/:slug/images` `{ "url": "..." }`
 
-Statuses: `new` → `confirmed` → `in_production` → `shipped` → `delivered`.
+Statuses: `new` → `confirmed` → `in_production` → `shipped` → `delivered`, or `cancelled`. On a database made before 24 December 2026, run `supabase/admin.sql` once so orders can be cancelled.
 
 The service-role key lives only here. Never put it in `web/`.
 
@@ -52,7 +54,7 @@ If the API is unreachable the homepage, category grids, and product pages fall b
 
 Customer pages: `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/cart`, `/profile`. An account is optional. Guests can add to cart and order. Guest carts stay in localStorage. Signed-in carts save to the database. The profile page lists orders for that account, including earlier guest orders with the same email. If the tables are missing, run `supabase/accounts.sql`.
 
-Owner page: `http://localhost:3000/admin`. It is not linked in the store nav. Sign in with the Supabase Auth Gmail and password for an email listed in `ADMIN_EMAILS`. From that page the owner can add, edit, and delete catalog products, and upload product photos. Catalog orders use the live database price. Products without photos keep the generated jacket drawing.
+Owner page: `http://localhost:3000/admin`. It is not linked in the store nav. Sign in with the Supabase Auth Gmail and password for an email listed in `ADMIN_EMAILS`. From that page the owner can manage orders, products and their photos, reviews, enquiries, and newsletter signups. Catalog orders use the live database price. Products without photos keep the generated jacket drawing.
 
 ## Deploy
 - `web/` → Vercel (root directory `web`, env vars as above).

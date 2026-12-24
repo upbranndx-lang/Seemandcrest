@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { trackOrder } from '../lib/api';
-import { ORDER_STATUSES } from '../lib/support';
+import { ORDER_STATUSES, orderStatusLabel } from '../lib/support';
 
 export default function TrackOrder() {
   const [code, setCode] = useState('');
@@ -46,18 +46,20 @@ export default function TrackOrder() {
         {o ? (
           <>
             <p className="qo-kicker">Order {o.code}</p>
-            <h2>{ORDER_STATUSES[idx][1]}</h2>
+            <h2>{orderStatusLabel(o.status)}</h2>
             <p className="trk-meta">
               Placed {new Date(o.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
               {' · '}{o.quantity} {o.quantity === 1 ? 'jacket' : 'jackets'} · ${Number(o.total).toFixed(0)}
             </p>
-            <ol className="trk-steps">
-              {ORDER_STATUSES.map(([k, label], i) => (
-                <li key={k} className={i < idx ? 'done' : i === idx ? 'now' : undefined}>
-                  <span />{label}
-                </li>
-              ))}
-            </ol>
+            {o.status === 'cancelled' ? <p>This order was cancelled. Contact us if you think this is a mistake.</p> : (
+              <ol className="trk-steps">
+                {ORDER_STATUSES.map(([k, label], i) => (
+                  <li key={k} className={i < idx ? 'done' : i === idx ? 'now' : undefined}>
+                    <span />{label}
+                  </li>
+                ))}
+              </ol>
+            )}
           </>
         ) : (
           <>

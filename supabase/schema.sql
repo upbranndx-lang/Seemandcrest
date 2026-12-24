@@ -65,12 +65,9 @@ alter table orders add column if not exists size text;
 
 do $$
 begin
-  if not exists (
-    select 1 from pg_constraint where conname = 'orders_status_check'
-  ) then
-    alter table orders add constraint orders_status_check
-      check (status in ('new', 'confirmed', 'in_production', 'shipped', 'delivered'));
-  end if;
+  alter table orders drop constraint if exists orders_status_check;
+  alter table orders add constraint orders_status_check
+    check (status in ('new', 'confirmed', 'in_production', 'shipped', 'delivered', 'cancelled'));
   if not exists (
     select 1 from pg_constraint where conname = 'orders_kind_check'
   ) then
@@ -79,7 +76,7 @@ begin
   end if;
 end $$;
 
--- orders.status flow: new -> confirmed -> in_production -> shipped -> delivered
+-- orders.status flow: new -> confirmed -> in_production -> shipped -> delivered (or cancelled at any point)
 
 create table if not exists enquiries (
   id bigint generated always as identity primary key,

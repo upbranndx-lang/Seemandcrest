@@ -13,12 +13,14 @@ const ORIGINS = String(process.env.FRONTEND_URL || process.env.CORS_ORIGIN || ''
   .split(',')
   .map((url) => url.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+if (!process.env.VERCEL) ORIGINS.push(/^http:\/\/localhost:\d+$/); // local runs always accept the local site, whatever FRONTEND_URL says
 const adminEmails = () => String(process.env.ADMIN_EMAILS || '')
   .split(',')
   .map((email) => email.trim().toLowerCase())
   .filter(Boolean);
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL'];
-const STATUSES = ['new', 'confirmed', 'in_production', 'shipped', 'delivered'];
+const STATUSES = ['new', 'confirmed', 'in_production', 'shipped', 'delivered', 'cancelled'];
+const ENQUIRY_STATUSES = ['new', 'replied', 'closed'];
 const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
 
 const app = express();
@@ -45,15 +47,25 @@ const needAdmin = async (req, res, next) => {
     if (!allowed.length) return res.status(503).json({ error: 'Admin login is not configured' });
     const { data, error } = await db.auth.getUser(token);
     const email = String(data?.user?.email || '').trim().toLowerCase();
-    if (error || !data?.user || !allowed.includes(email)) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
+    if (error || !data?.user) return res.status(401).json({ error: 'Unauthorized' });
+    if (!allowed.includes(email)) return res.status(403).json({ error: 'This account cannot open admin' });
     next();
   } catch (error) {
     console.error(error);
     res.status(401).json({ error: 'Unauthorized' });
   }
 };
+// Admin lists: ?offset=&limit=, plus the total so the page knows when to stop.
+async function listRows(req, res, query, key, fallback) {
+  const offset = Math.max(0, Math.trunc(Number(req.query.offset)) || 0);
+  const limit = Math.min(1000, Math.max(1, Math.trunc(Number(req.query.limit)) || 50));
+  const { data, error, count } = await query.order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + limit - 1);
+  if (error && error.code !== 'PGRST103') return dbFail(res, error, fallback); // PGRST103: offset past the last row
+  res.json({ [key]: data || [], total: count ?? offset });
+}
+const searchText = (value) => String(value || '').trim().slice(0, 80).replace(/["\\%*]/g, '');
+const rowId = (value) => (/^\d{1,15}$/.test(String(value)) ? Number(value) : 0);
+const badFields = (parsed, what) => `Check the ${what} fields: ${[...new Set(parsed.error.issues.map((issue) => issue.path[0]).filter(Boolean))].join(', ') || 'invalid value'}`;
 const readUser = async (req) => {
   try {
     const header = req.get('authorization') || '';
@@ -189,7 +201,16 @@ const ProductBody = z.object({
   sort: z.number().int().min(0).max(10000).optional().default(0),
   active: z.boolean().optional().default(true),
 });
-const ProductPatch = ProductBody.omit({ slug: true }).partial();
+const ProductPatch = ProductBody.omit({ slug: true }).partial().extend({ images: z.array(z.string().max(500)).max(MAX_PRODUCT_IMAGES).optional() });
+const ReviewBody = z.object({
+  name: z.string().trim().min(2).max(60),
+  country: z.string().trim().max(60),
+  rating: z.number().int().min(1).max(5),
+  quote: z.string().trim().min(5).max(600),
+  sort: z.number().int().min(0).max(10000),
+  active: z.boolean(),
+});
+const initialsOf = (name) => name.split(/\s+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] || '').join('').slice(0, 2).toUpperCase() || '?';
 
 app.get('/api/health', async (_req, res) => {
   const c = await checkConnection();
@@ -529,10 +550,46 @@ app.get('/api/orders/track', rateLimit({ windowMs: 60_000, limit: 20 }), needDb,
 });
 
 // Owner view: Authorization: Bearer <supabase access token> for an email in ADMIN_EMAILS
-app.get('/api/orders', needDb, needAdmin, async (_req, res) => {
-  const { data, error } = await db.from('orders').select('*').order('created_at', { ascending: false }).limit(100);
-  if (error) return dbFail(res, error, 'Could not load orders');
-  res.json({ orders: data });
+app.get('/api/admin/summary', needDb, needAdmin, async (_req, res) => {
+  const count = (table, filter = (q) => q) => filter(db.from(table).select('id', { count: 'exact', head: true }));
+  const orders = { total: 0, sales: 0, byStatus: Object.fromEntries(STATUSES.map((status) => [status, 0])) };
+  for (let from = 0; ; from += 1000) { // Supabase returns at most 1000 rows per request
+    const { data, error } = await db.from('orders').select('status,total').order('id').range(from, from + 999);
+    if (error) return dbFail(res, error, 'Could not load the summary');
+    for (const row of data) {
+      orders.total += 1;
+      orders.byStatus[row.status] = (orders.byStatus[row.status] || 0) + 1;
+      if (row.status !== 'cancelled') orders.sales += Number(row.total);
+    }
+    if (data.length < 1000) break;
+  }
+  const results = await Promise.all([
+    count('products'),
+    count('products', (q) => q.eq('active', true)),
+    count('enquiries', (q) => q.eq('status', 'new')),
+    count('newsletter_signups'),
+    count('reviews'),
+  ]);
+  const failed = results.find((result) => result.error);
+  if (failed) return dbFail(res, failed.error, 'Could not load the summary');
+  const [products, visibleProducts, newEnquiries, newsletter, reviews] = results.map((result) => result.count || 0);
+  res.json({ orders, products, visibleProducts, newEnquiries, newsletter, reviews });
+});
+
+// The list leaves out the full design; GET /api/orders/:code has it.
+app.get('/api/orders', needDb, needAdmin, async (req, res) => {
+  let query = db.from('orders').select('id,order_code,status,created_at,customer,quantity,total,payment,kind,size,name:design->>name,style:design->>style', { count: 'exact' });
+  if (STATUSES.includes(req.query.status)) query = query.eq('status', req.query.status);
+  const q = searchText(req.query.q);
+  if (q) query = query.or(['order_code', 'customer->>name', 'customer->>email', 'customer->>phone', 'customer->>city'].map((col) => `${col}.ilike."%${q}%"`).join(','));
+  return listRows(req, res, query, 'orders', 'Could not load orders');
+});
+
+app.get('/api/orders/:code', needDb, needAdmin, async (req, res) => {
+  const { data, error } = await db.from('orders').select('*').eq('order_code', String(req.params.code).toUpperCase()).maybeSingle();
+  if (error) return dbFail(res, error, 'Could not load the order');
+  if (!data) return res.status(404).json({ error: 'Order not found' });
+  res.json({ order: data });
 });
 
 app.patch('/api/orders/:code', needDb, needAdmin, async (req, res) => {
@@ -542,21 +599,84 @@ app.patch('/api/orders/:code', needDb, needAdmin, async (req, res) => {
     return res.status(400).json({ error: 'Order code and a valid status are required' });
   }
   const { data, error } = await db.from('orders').update({ status }).eq('order_code', code).select('order_code,status').maybeSingle();
+  if (error?.code === '23514') return res.status(503).json({ error: 'Cancelling needs one database update. Run supabase/admin.sql in the Supabase SQL editor.' });
   if (error) return dbFail(res, error, 'Could not update order');
   if (!data) return res.status(404).json({ error: 'Order not found' });
   res.json({ order: data });
 });
 
-app.get('/api/enquiries', needDb, needAdmin, async (_req, res) => {
-  const { data, error } = await db.from('enquiries').select('*').order('created_at', { ascending: false }).limit(100);
-  if (error) return dbFail(res, error, 'Could not load enquiries');
-  res.json({ enquiries: data });
+app.get('/api/enquiries', needDb, needAdmin, async (req, res) => {
+  let query = db.from('enquiries').select('*', { count: 'exact' });
+  if (ENQUIRY_STATUSES.includes(req.query.status)) query = query.eq('status', req.query.status);
+  const q = searchText(req.query.q);
+  if (q) query = query.or(['email', 'payload->>name', 'payload->>organization', 'payload->>message'].map((col) => `${col}.ilike."%${q}%"`).join(','));
+  return listRows(req, res, query, 'enquiries', 'Could not load enquiries');
 });
 
-app.get('/api/newsletter', needDb, needAdmin, async (_req, res) => {
-  const { data, error } = await db.from('newsletter_signups').select('email,offer,created_at').order('created_at', { ascending: false }).limit(500);
-  if (error) return dbFail(res, error, 'Could not load newsletter signups');
-  res.json({ signups: data });
+app.patch('/api/enquiries/:id', needDb, needAdmin, async (req, res) => {
+  const id = rowId(req.params.id);
+  const status = String(req.body?.status || '');
+  if (!id || !ENQUIRY_STATUSES.includes(status)) return res.status(400).json({ error: 'A valid enquiry status is required' });
+  const { data, error } = await db.from('enquiries').update({ status }).eq('id', id).select('id,status').maybeSingle();
+  if (error) return dbFail(res, error, 'Could not update the enquiry');
+  if (!data) return res.status(404).json({ error: 'Enquiry not found' });
+  res.json({ enquiry: data });
+});
+
+app.delete('/api/enquiries/:id', needDb, needAdmin, async (req, res) => {
+  const { data, error } = await db.from('enquiries').delete().eq('id', rowId(req.params.id)).select('id').maybeSingle();
+  if (error) return dbFail(res, error, 'Could not delete the enquiry');
+  if (!data) return res.status(404).json({ error: 'Enquiry not found' });
+  res.json({ ok: true });
+});
+
+app.get('/api/newsletter', needDb, needAdmin, async (req, res) => {
+  let query = db.from('newsletter_signups').select('id,email,offer,created_at', { count: 'exact' });
+  const q = searchText(req.query.q);
+  if (q) query = query.ilike('email', `%${q}%`);
+  return listRows(req, res, query, 'signups', 'Could not load newsletter signups');
+});
+
+app.delete('/api/newsletter/:id', needDb, needAdmin, async (req, res) => {
+  const { data, error } = await db.from('newsletter_signups').delete().eq('id', rowId(req.params.id)).select('id').maybeSingle();
+  if (error) return dbFail(res, error, 'Could not remove the email');
+  if (!data) return res.status(404).json({ error: 'Email not found' });
+  res.json({ ok: true });
+});
+
+const REVIEW_COLS = 'id,slug,name,initials,country,rating,quote,sort,active';
+app.get('/api/admin/reviews', needDb, needAdmin, async (_req, res) => {
+  const { data, error } = await db.from('reviews').select(REVIEW_COLS).order('sort').order('id');
+  if (error) return dbFail(res, error, 'Could not load reviews');
+  res.json({ reviews: data });
+});
+
+app.post('/api/admin/reviews', needDb, needAdmin, async (req, res) => {
+  const parsed = ReviewBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'review') });
+  const row = { ...parsed.data, slug: `review-${randomBytes(6).toString('hex')}`, initials: initialsOf(parsed.data.name) };
+  const { data, error } = await db.from('reviews').insert(row).select(REVIEW_COLS).maybeSingle();
+  if (error) return dbFail(res, error, 'Could not add the review');
+  res.status(201).json({ review: data });
+});
+
+app.patch('/api/admin/reviews/:id', needDb, needAdmin, async (req, res) => {
+  const parsed = ReviewBody.partial().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'review') });
+  const patch = { ...parsed.data };
+  if (!Object.keys(patch).length) return res.status(400).json({ error: 'No review changes sent' });
+  if (patch.name) patch.initials = initialsOf(patch.name);
+  const { data, error } = await db.from('reviews').update(patch).eq('id', rowId(req.params.id)).select(REVIEW_COLS).maybeSingle();
+  if (error) return dbFail(res, error, 'Could not update the review');
+  if (!data) return res.status(404).json({ error: 'Review not found' });
+  res.json({ review: data });
+});
+
+app.delete('/api/admin/reviews/:id', needDb, needAdmin, async (req, res) => {
+  const { data, error } = await db.from('reviews').delete().eq('id', rowId(req.params.id)).select('id').maybeSingle();
+  if (error) return dbFail(res, error, 'Could not delete the review');
+  if (!data) return res.status(404).json({ error: 'Review not found' });
+  res.json({ ok: true });
 });
 
 app.get('/api/admin/products', needDb, needAdmin, async (_req, res) => {
@@ -567,7 +687,7 @@ app.get('/api/admin/products', needDb, needAdmin, async (_req, res) => {
 
 app.post('/api/admin/products', needDb, needAdmin, async (req, res) => {
   const parsed = ProductBody.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: 'Check the product fields', details: parsed.error.flatten() });
+  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'product'), details: parsed.error.flatten() });
   const row = { ...parsed.data, style: styleForCategory(parsed.data.category) };
   const { data, error } = await db.from('products').insert(row).select(ADMIN_PRODUCT_COLS).maybeSingle();
   if (error?.code === '23505') return res.status(409).json({ error: 'That product slug already exists' });
@@ -578,10 +698,17 @@ app.post('/api/admin/products', needDb, needAdmin, async (req, res) => {
 app.patch('/api/admin/products/:slug', needDb, needAdmin, async (req, res) => {
   const slug = String(req.params.slug || '').trim().toLowerCase();
   const parsed = ProductPatch.safeParse(req.body);
-  if (!slug || !parsed.success) return res.status(400).json({ error: 'Check the product fields' });
+  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'product') });
   const patch = { ...parsed.data };
   if (patch.category) patch.style = styleForCategory(patch.category);
   if (!Object.keys(patch).length) return res.status(400).json({ error: 'No product changes sent' });
+  if (patch.images) { // only the order can change here; uploads and removals have their own routes
+    const { data: current, error: loadError } = await db.from('products').select('images').eq('slug', slug).maybeSingle();
+    if (loadError) return dbFail(res, loadError, 'Could not update product');
+    if (JSON.stringify([...patch.images].sort()) !== JSON.stringify(asImages(current?.images).sort())) {
+      return res.status(409).json({ error: 'The images changed. Refresh and try again.' });
+    }
+  }
   const { data, error } = await db.from('products').update(patch).eq('slug', slug).select(ADMIN_PRODUCT_COLS).maybeSingle();
   if (error) return dbFail(res, error, 'Could not update product');
   if (!data) return res.status(404).json({ error: 'Product not found' });

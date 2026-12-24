@@ -112,6 +112,7 @@ export const ORDER_STATUSES = [
   ['shipped', 'Shipped'],
   ['delivered', 'Delivered'],
 ];
+export const orderStatusLabel = (status) => (status === 'cancelled' ? 'Cancelled' : ORDER_STATUSES.find(([key]) => key === status)?.[1] || status);
 
 export const BULK_TIERS = [
   ['10–24 jackets', '10% off', 'Free design proof, individual names'],

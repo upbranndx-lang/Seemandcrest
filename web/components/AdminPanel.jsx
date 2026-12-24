@@ -1,664 +1,272 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminRequest, adminUploadImage } from '../lib/api';
 import { supabase } from '../lib/supabase';
-import { ORDER_STATUSES } from '../lib/support';
-import { jacketSVG, merge, spec } from '../lib/designer-model';
+import { getAccessToken, watchSession } from '../lib/account';
+import { orderStatusLabel } from '../lib/support';
+import AdminOrders from './AdminOrders';
+import AdminProducts from './AdminProducts';
+import AdminReviews from './AdminReviews';
+import { AdminEnquiries, AdminNewsletter } from './AdminInbox';
+import { Icon, money, OrdersTable, when } from './admin-ui';
 
-const CATEGORIES = [
-  ['varsity-jackets', 'Varsity Jackets'],
-  ['varsity-jackets/wool-leather', 'Wool Leather'],
-  ['varsity-jackets/all-wool', 'All Wool'],
-  ['varsity-jackets/faux-leather', 'Faux Leather'],
-  ['varsity-jackets/all-leather', 'Full Leather'],
-  ['varsity-jackets/hooded', 'Hooded Style'],
-  ['varsity-jackets/retro', 'Retro Style'],
-  ['varsity-jackets/satin', 'Polyester Satin'],
-  ['varsity-jackets/fleece', 'Cotton Fleece'],
-  ['varsity-jackets/cotton-twill', 'Cotton Twill'],
-  ['bomber-jackets', 'Bomber Jackets'],
-  ['puffer-jackets', 'Puffer Jackets'],
-  ['denim-jackets', 'Denim Jackets'],
+const TABS = [
+  ['dashboard', 'Dashboard'],
+  ['orders', 'Orders'],
+  ['products', 'Products'],
+  ['reviews', 'Reviews'],
+  ['enquiries', 'Enquiries'],
+  ['newsletter', 'Newsletter'],
 ];
-const LEATHERS = [
-  ['cow', 'Cowhide'],
-  ['lamb', 'Lambskin'],
-  ['goat', 'Goatskin'],
-  ['buff', 'Buffalo'],
-  ['suede', 'Suede'],
-  ['pu', 'Vegan PU'],
-];
-const EMPTY_PRODUCT = {
-  slug: '',
-  name: '',
-  category: 'bomber-jackets',
-  leather: 'cow',
-  leather_label: '',
-  color_name: '',
-  price: '',
-  rating: '4.5',
-  reviews: '0',
-  featured: false,
-  active: true,
-  sort: '0',
+const tabFromHash = () => {
+  const id = window.location.hash.slice(1);
+  return TABS.some(([key]) => key === id) ? id : 'dashboard';
 };
 
-function money(value) {
-  return `$${Number(value || 0).toFixed(0)}`;
-}
-
-function productPayload(form) {
-  return {
-    slug: form.slug.trim().toLowerCase(),
-    name: form.name.trim(),
-    category: form.category,
-    leather: form.leather,
-    leather_label: form.leather_label.trim(),
-    color_name: form.color_name.trim(),
-    price: Number(form.price),
-    rating: Number(form.rating),
-    reviews: Number(form.reviews),
-    featured: Boolean(form.featured),
-    active: Boolean(form.active),
-    sort: Number(form.sort || 0),
-  };
-}
-
-const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-
-function ProductImages({ images = [], pending = [], onPick, onRemove, onRemovePending, disabled }) {
-  return (
-    <div className="admin-images">
-      <span>Product images</span>
-      <div className="admin-image-list">
-        {images.map((url) => (
-          <div key={url} className="admin-image">
-            <img src={url} alt="" />
-            {onRemove ? (
-              <button type="button" className="btn" onClick={() => onRemove(url)} disabled={disabled}>Remove</button>
-            ) : null}
-          </div>
-        ))}
-        {pending.map((item, index) => (
-          <div key={item.preview} className="admin-image">
-            <img src={item.preview} alt="" />
-            <button type="button" className="btn" onClick={() => onRemovePending(index)} disabled={disabled}>Remove</button>
-          </div>
-        ))}
-      </div>
-      <input
-        type="file"
-        accept={IMAGE_ACCEPT}
-        multiple
-        disabled={disabled}
-        onChange={(e) => {
-          onPick([...e.target.files]);
-          e.target.value = '';
-        }}
-      />
-      <p>JPG, PNG, or WebP. Up to 8 images, 5 MB each. The first image is the store photo.</p>
-    </div>
-  );
-}
-
-function takeImageFiles(files, currentCount) {
-  const next = [];
-  for (const file of files) {
-    if (!IMAGE_TYPES.includes(file.type)) throw new Error('Use a JPG, PNG, or WebP image.');
-    if (file.size > 5 * 1024 * 1024) throw new Error('Each image must be 5 MB or smaller.');
-    next.push(file);
-  }
-  if (currentCount + next.length > 8) throw new Error('A product can have up to 8 images.');
-  return next;
-}
-
-function ProductFields({ form, setForm, slugLocked }) {
-  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  return (
-    <>
-      <div className="ef-row">
-        <label>
-          Name
-          <input value={form.name} onChange={(e) => set('name', e.target.value)} required />
-        </label>
-        <label>
-          Slug
-          <input
-            value={form.slug}
-            onChange={(e) => set('slug', e.target.value)}
-            required
-            disabled={slugLocked}
-          />
-        </label>
-      </div>
-      <div className="ef-row">
-        <label>
-          Category
-          <select value={form.category} onChange={(e) => set('category', e.target.value)}>
-            {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label>
-          Leather
-          <select value={form.leather} onChange={(e) => set('leather', e.target.value)}>
-            {LEATHERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="ef-row">
-        <label>
-          Material label
-          <input value={form.leather_label} onChange={(e) => set('leather_label', e.target.value)} required />
-        </label>
-        <label>
-          Colour
-          <input value={form.color_name} onChange={(e) => set('color_name', e.target.value)} required />
-        </label>
-      </div>
-      <div className="ef-row">
-        <label>
-          Price
-          <input type="number" min="1" value={form.price} onChange={(e) => set('price', e.target.value)} required />
-        </label>
-        <label>
-          Sort
-          <input type="number" min="0" value={form.sort} onChange={(e) => set('sort', e.target.value)} />
-        </label>
-      </div>
-      <div className="ef-row">
-        <label>
-          Rating
-          <input type="number" min="0" max="5" step="0.1" value={form.rating} onChange={(e) => set('rating', e.target.value)} />
-        </label>
-        <label>
-          Reviews
-          <input type="number" min="0" value={form.reviews} onChange={(e) => set('reviews', e.target.value)} />
-        </label>
-      </div>
-      <div className="admin-checks">
-        <label>
-          <input type="checkbox" checked={form.featured} onChange={(e) => set('featured', e.target.checked)} />
-          Featured on homepage
-        </label>
-        <label>
-          <input type="checkbox" checked={form.active} onChange={(e) => set('active', e.target.checked)} />
-          Visible in the store
-        </label>
-      </div>
-    </>
-  );
-}
-
-export default function AdminPanel() {
-  const [session, setSession] = useState(null);
+function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [tab, setTab] = useState('orders');
-  const [orders, setOrders] = useState([]);
-  const [enquiries, setEnquiries] = useState([]);
-  const [signups, setSignups] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [query, setQuery] = useState('');
-  const [draft, setDraft] = useState(EMPTY_PRODUCT);
-  const [draftFiles, setDraftFiles] = useState([]);
-  const [editing, setEditing] = useState('');
-  const [editForm, setEditForm] = useState(EMPTY_PRODUCT);
-  const [editImages, setEditImages] = useState([]);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(supabase ? '' : 'Admin login is not configured.');
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
-
-  async function load(accessToken = session?.access_token) {
-    if (!accessToken) return;
-    setBusy(true);
-    setError('');
-    try {
-      const [orderData, enquiryData, newsData, productData] = await Promise.all([
-        adminRequest('/api/orders', accessToken),
-        adminRequest('/api/enquiries', accessToken),
-        adminRequest('/api/newsletter', accessToken),
-        adminRequest('/api/admin/products', accessToken),
-      ]);
-      setOrders(orderData.orders || []);
-      setEnquiries(enquiryData.enquiries || []);
-      setSignups(newsData.signups || []);
-      setProducts(productData.products || []);
-    } catch (err) {
-      if (err.status === 401) {
-        await supabase?.auth.signOut();
-        setSession(null);
-        setError('This account cannot open admin.');
-      } else {
-        setError(err.message || 'Could not load admin data');
-      }
-      setOrders([]);
-      setEnquiries([]);
-      setSignups([]);
-      setProducts([]);
-    }
-    setBusy(false);
-  }
-
-  useEffect(() => {
-    if (!supabase) {
-      setError('Admin login is not configured.');
-      setReady(true);
-      return undefined;
-    }
-    let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session || null);
-      setReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next);
-    });
-    return () => {
-      active = false;
-      sub.subscription.unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (session?.access_token) load(session.access_token);
-  }, [session?.access_token]);
 
   async function signIn(e) {
     e.preventDefault();
     if (!supabase) return;
     setBusy(true);
     setError('');
-    const { data, error: signError } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    if (signError || !data.session) {
-      setError(signError?.message === 'Email not confirmed'
-        ? 'Confirm this email in Supabase first.'
-        : 'Email or password is wrong.');
-      setBusy(false);
-      return;
-    }
-    setPassword('');
-    setSession(data.session);
-  }
-
-  async function updateStatus(code, status) {
-    setBusy(true);
-    setError('');
-    try {
-      await adminRequest(`/api/orders/${encodeURIComponent(code)}`, session.access_token, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
-      setOrders((rows) => rows.map((row) => (row.order_code === code ? { ...row, status } : row)));
-    } catch (err) {
-      setError(err.message || 'Could not update status');
+    const { error: signError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (signError) {
+      setError({
+        'Email not confirmed': 'Confirm this email in Supabase first.',
+        'Invalid login credentials': 'Email or password is wrong.',
+      }[signError.message] || signError.message || 'Could not sign in.');
     }
     setBusy(false);
-  }
-
-  async function addProduct(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const { product } = await adminRequest('/api/admin/products', session.access_token, {
-        method: 'POST',
-        body: JSON.stringify(productPayload(draft)),
-      });
-      let saved = product;
-      for (const item of draftFiles) {
-        const uploaded = await adminUploadImage(product.slug, session.access_token, item.file);
-        saved = uploaded.product;
-      }
-      draftFiles.forEach((item) => URL.revokeObjectURL(item.preview));
-      setProducts((rows) => [...rows, saved].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)));
-      setDraft(EMPTY_PRODUCT);
-      setDraftFiles([]);
-    } catch (err) {
-      setError(err.message || 'Could not add product');
-    }
-    setBusy(false);
-  }
-
-  function startEdit(product) {
-    setEditing(product.slug);
-    setEditForm({
-      slug: product.slug,
-      name: product.name,
-      category: product.category,
-      leather: product.leather,
-      leather_label: product.leather_label || '',
-      color_name: product.color_name,
-      price: String(product.price),
-      rating: String(product.rating ?? 4.5),
-      reviews: String(product.reviews ?? 0),
-      featured: Boolean(product.featured),
-      active: product.active !== false,
-      sort: String(product.sort ?? 0),
-    });
-    setEditImages(Array.isArray(product.images) ? product.images : []);
-  }
-
-  function pickDraftFiles(files) {
-    try {
-      const next = takeImageFiles(files, draftFiles.length);
-      setDraftFiles((rows) => [...rows, ...next.map((file) => ({ file, preview: URL.createObjectURL(file) }))]);
-      setError('');
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  function removeDraftFile(index) {
-    setDraftFiles((rows) => {
-      const copy = [...rows];
-      const [removed] = copy.splice(index, 1);
-      if (removed) URL.revokeObjectURL(removed.preview);
-      return copy;
-    });
-  }
-
-  async function addEditImages(files) {
-    setBusy(true);
-    setError('');
-    try {
-      const next = takeImageFiles(files, editImages.length);
-      let images = editImages;
-      let product = null;
-      for (const file of next) {
-        const uploaded = await adminUploadImage(editing, session.access_token, file);
-        product = uploaded.product;
-        images = Array.isArray(product.images) ? product.images : images;
-      }
-      setEditImages(images);
-      if (product) setProducts((rows) => rows.map((row) => (row.slug === product.slug ? product : row)));
-    } catch (err) {
-      setError(err.message || 'Could not upload image');
-    }
-    setBusy(false);
-  }
-
-  async function removeEditImage(url) {
-    setBusy(true);
-    setError('');
-    try {
-      const { product } = await adminRequest(`/api/admin/products/${encodeURIComponent(editing)}/images`, session.access_token, {
-        method: 'DELETE',
-        body: JSON.stringify({ url }),
-      });
-      setEditImages(Array.isArray(product.images) ? product.images : []);
-      setProducts((rows) => rows.map((row) => (row.slug === product.slug ? product : row)));
-    } catch (err) {
-      setError(err.message || 'Could not remove image');
-    }
-    setBusy(false);
-  }
-
-  async function saveProduct(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const payload = productPayload(editForm);
-      delete payload.slug;
-      const { product } = await adminRequest(`/api/admin/products/${encodeURIComponent(editing)}`, session.access_token, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
-      setProducts((rows) => rows.map((row) => (row.slug === product.slug ? product : row)));
-      setEditing('');
-    } catch (err) {
-      setError(err.message || 'Could not update product');
-    }
-    setBusy(false);
-  }
-
-  async function removeProduct(slug) {
-    if (!window.confirm(`Delete ${slug} from the store?`)) return;
-    setBusy(true);
-    setError('');
-    try {
-      await adminRequest(`/api/admin/products/${encodeURIComponent(slug)}`, session.access_token, {
-        method: 'DELETE',
-      });
-      setProducts((rows) => rows.filter((row) => row.slug !== slug));
-      if (editing === slug) setEditing('');
-    } catch (err) {
-      setError(err.message || 'Could not delete product');
-    }
-    setBusy(false);
-  }
-
-  async function signOut() {
-    await supabase?.auth.signOut();
-    setSession(null);
-    setPassword('');
-    setOrders([]);
-    setEnquiries([]);
-    setSignups([]);
-    setProducts([]);
-    setError('');
-  }
-
-  const visibleProducts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((product) => (
-      product.name.toLowerCase().includes(q)
-      || product.slug.includes(q)
-      || String(product.category || '').includes(q)
-    ));
-  }, [products, query]);
-
-  if (!ready) {
-    return <p>Checking sign-in…</p>;
-  }
-
-  if (!session) {
-    return (
-      <form className="ef admin-login" onSubmit={signIn}>
-        <label>
-          Gmail
-          <input
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
-        {error ? <p className="pp-order-error" role="alert">{error}</p> : null}
-        <p className="auth-forgot">
-          <a
-            className="btn ghost"
-            href={email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}&next=/admin` : '/forgot-password?next=/admin'}
-          >
-            Forgot password
-          </a>
-        </p>
-        <button className="btn acc" type="submit" disabled={busy || !email.trim() || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-    );
   }
 
   return (
-    <div className="admin">
-      <div className="admin-bar">
-        <div className="admin-tabs" role="tablist" aria-label="Admin sections">
-          {[
-            ['orders', `Orders (${orders.length})`],
-            ['products', `Products (${products.length})`],
-            ['enquiries', `Enquiries (${enquiries.length})`],
-            ['newsletter', `Newsletter (${signups.length})`],
-          ].map(([id, label]) => (
+    <main className="admin-app admin-auth">
+      <form className="admin-login-card" onSubmit={signIn}>
+        <img src="/images/logo.png" alt="Seam & Crest" />
+        <h1>Admin</h1>
+        <p>Sign in with the owner account to manage the store.</p>
+        <label>
+          Email
+          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <label>
+          Password
+          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        {error ? <p className="admin-alert" role="alert">{error}</p> : null}
+        <button className="admin-btn primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <p className="admin-forgot">
+          <a href={`/forgot-password?next=/admin${email.trim() ? `&email=${encodeURIComponent(email.trim())}` : ''}`}>Forgot password</a>
+        </p>
+      </form>
+    </main>
+  );
+}
+
+function Dashboard({ api, run, summary, reloads, openOrder }) {
+  const [recent, setRecent] = useState(null);
+  const [enquiries, setEnquiries] = useState(null);
+  useEffect(() => {
+    run(async () => {
+      const [orderData, enquiryData] = await Promise.all([api('/api/orders?limit=6'), api('/api/enquiries?limit=4&status=new')]);
+      setRecent(orderData.orders);
+      setEnquiries(enquiryData.enquiries);
+    });
+  }, [reloads]);
+
+  const { orders } = summary;
+  const stats = [
+    ['Total sales', money(orders.sales), 'Without cancelled orders', 'sales', '#orders'],
+    ['New orders', orders.byStatus.new || 0, `${orders.total} orders in total`, 'orders', '#orders'],
+    ['New enquiries', summary.newEnquiries, 'Waiting for a reply', 'enquiries', '#enquiries'],
+    ['Products in store', summary.visibleProducts, `${summary.products - summary.visibleProducts} hidden`, 'products', '#products'],
+  ];
+  return (
+    <>
+      <div className="admin-stats">
+        {stats.map(([label, value, hint, icon, href]) => (
+          <a key={label} className="admin-stat" href={href}>
+            <i className={icon}><Icon name={icon} /></i>
+            <div><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>
+          </a>
+        ))}
+      </div>
+      <div className="admin-columns">
+        <section className="admin-card-box">
+          <div className="admin-card-head"><h2>Latest orders</h2><a className="admin-btn" href="#orders">See all</a></div>
+          {recent?.length ? <OrdersTable orders={recent} onOpen={openOrder} /> : <p className="admin-empty">{recent ? 'No orders yet.' : 'Loading…'}</p>}
+        </section>
+        <div className="admin-stack">
+          <section className="admin-card-box">
+            <div className="admin-card-head"><h2>Orders by status</h2></div>
+            <ul className="admin-bars">
+              {Object.entries(orders.byStatus).map(([status, count]) => (
+                <li key={status} className={status}>
+                  <span>{orderStatusLabel(status)}</span><b>{count}</b>
+                  <div aria-hidden="true"><div style={{ width: `${orders.total ? (count / orders.total) * 100 : 0}%` }} /></div>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="admin-card-box">
+            <div className="admin-card-head"><h2>New enquiries</h2><a className="admin-btn" href="#enquiries">See all</a></div>
+            {enquiries?.length ? (
+              <ul className="admin-mini">
+                {enquiries.map((row) => (
+                  <li key={row.id}><strong>{row.payload?.name || row.email}</strong><small>{when(row.created_at)}</small><p>{row.payload?.message}</p></li>
+                ))}
+              </ul>
+            ) : <p className="admin-empty">{enquiries ? 'No new enquiries.' : 'Loading…'}</p>}
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function AdminPanel() {
+  const [session, setSession] = useState(undefined);
+  const [denied, setDenied] = useState(false);
+  const [tab, setTab] = useState('dashboard');
+  const [orderCode, setOrderCode] = useState('');
+  const [summary, setSummary] = useState(null);
+  const [reloads, setReloads] = useState(0);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [pending, setPending] = useState(0);
+  const pageTop = useRef(null);
+  const userId = session?.user?.id;
+
+  useEffect(() => watchSession(setSession), []);
+  useEffect(() => {
+    const sync = () => {
+      setTab(tabFromHash());
+      setOrderCode('');
+      setError('');
+      setNote('');
+    };
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  useEffect(() => {
+    setDenied(false);
+    setSummary(null);
+  }, [userId]);
+
+  const guard = useCallback(async (request) => {
+    try {
+      return await request(await getAccessToken()); // a fresh token each time, they expire after an hour
+    } catch (err) {
+      if (err.status === 403) setDenied(true);
+      if (err.status === 401) throw new Error('Your sign-in has expired. Sign out, then sign in again.');
+      throw err;
+    }
+  }, []);
+  const api = useCallback((path, method, body) => guard((token) => adminRequest(path, token, {
+    method,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })), [guard]);
+  const upload = useCallback((slug, file) => guard((token) => adminUploadImage(slug, token, file)), [guard]);
+
+  const run = useCallback(async (task, done = '') => {
+    setPending((n) => n + 1);
+    setError('');
+    setNote('');
+    try {
+      await task();
+      if (done) setNote(done);
+      return true;
+    } catch (err) {
+      setError(err.message || 'Something went wrong.');
+      pageTop.current?.scrollIntoView({ block: 'start' });
+      return false;
+    } finally {
+      setPending((n) => n - 1);
+    }
+  }, []);
+
+  const loadSummary = useCallback(() => (
+    api('/api/admin/summary').then(setSummary).catch((err) => setError(err.message))
+  ), [api]);
+  useEffect(() => {
+    if (userId) loadSummary();
+  }, [userId, reloads]);
+
+  // This browser only: the owner stays signed in on their other devices.
+  const signOut = () => supabase.auth.signOut({ scope: 'local' }).then(() => setSummary(null));
+
+  if (session === undefined) return <p className="admin-loading">Checking sign-in…</p>;
+  if (!session) return <Login />;
+  // Nothing of the panel shows until the server has confirmed that this account is an owner.
+  if (denied || !summary) {
+    return (
+      <main className="admin-app admin-auth">
+        <div className="admin-login-card">
+          <img src="/images/logo.png" alt="Seam & Crest" />
+          <h1>{denied ? 'No access' : error ? 'Could not open admin' : 'Checking access…'}</h1>
+          <p>{denied ? `${session.user.email} cannot open admin. Sign in with the owner account.` : error || session.user.email}</p>
+          {error && !denied ? <button type="button" className="admin-btn primary" onClick={() => { setError(''); loadSummary(); }}>Try again</button> : null}
+          <button type="button" className="admin-btn" onClick={signOut}>Sign out</button>
+        </div>
+      </main>
+    );
+  }
+
+  const busy = pending > 0;
+  const badges = { orders: summary.orders.byStatus.new, enquiries: summary.newEnquiries };
+  const page = { api, upload, run, busy, reloads, changed: loadSummary };
+
+  return (
+    <div className="admin-app admin-shell">
+      <aside className="admin-side">
+        <a className="admin-brand" href="#dashboard"><img src="/images/logo.png" alt="Seam & Crest admin" /></a>
+        <nav className="admin-nav" aria-label="Admin sections">
+          {TABS.map(([id, label]) => (
             <button
               key={id}
               type="button"
-              role="tab"
-              aria-selected={tab === id}
               className={tab === id ? 'on' : undefined}
-              onClick={() => setTab(id)}
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => {
+                window.location.hash = id;
+                setOrderCode('');
+              }}
             >
-              {label}
+              <Icon name={id} />{label}{badges[id] ? <em aria-label={`${badges[id]} new`}>{badges[id]}</em> : null}
             </button>
           ))}
+        </nav>
+        <div className="admin-side-foot">
+          <a href="/" target="_blank" rel="noreferrer"><Icon name="store" />View store</a>
+          <button type="button" onClick={signOut}><Icon name="logout" />Log out</button>
         </div>
-        <div className="admin-actions">
-          <button type="button" className="btn" onClick={() => load()} disabled={busy}>Refresh</button>
-          <button type="button" className="btn" onClick={signOut}>Sign out</button>
-        </div>
-      </div>
-      {error ? <p className="pp-order-error" role="alert">{error}</p> : null}
-
-      {tab === 'orders' ? (
-        <div className="admin-list">
-          {orders.length ? orders.map((order) => (
-            <article key={order.order_code} className="admin-card">
-              <div>
-                <p className="qo-kicker">{order.order_code}</p>
-                <h2>{order.customer?.name || 'Customer'}</h2>
-                <p>{order.customer?.email} · {order.customer?.phone}</p>
-                <p>
-                  {order.kind === 'catalog'
-                    ? (Array.isArray(order.design?.items) && order.design.items.length > 1
-                      ? order.design.items.map((item) => `${item.name} · Size ${item.size} · Qty ${item.quantity}`).join(' · ')
-                      : `${order.design?.name || order.product_slug} · Size ${order.size || '—'}`)
-                    : `Design lab · ${order.design?.style || 'custom'} · Size ${order.size || order.design?.size || '—'}`}
-                </p>
-                <p>{order.quantity} {order.quantity === 1 ? 'jacket' : 'jackets'} · Total {money(order.total)} · {order.payment}</p>
-                <p>{order.customer?.address}, {order.customer?.city}, {order.customer?.country}</p>
-                {order.notes ? <p>Notes: {order.notes}</p> : null}
-                {order.design?.kind === 'varsity' ? order.design.items.map((item, i) => {
-                  const s = merge(item); // also cleans customer input before it is drawn as HTML
-                  return (
-                    <details key={i}>
-                      <summary>{s.name} · Size {s.size} · {money(item.price)}</summary>
-                      <div style={{ display: 'flex', gap: 12 }}>
-                        {['front', 'back'].map((view) => <div key={view} style={{ width: 200 }} dangerouslySetInnerHTML={{ __html: jacketSVG(s, view) }} />)}
-                      </div>
-                      <p style={{ whiteSpace: 'pre-line' }}>{spec(s)}</p>
-                    </details>
-                  );
-                }) : null}
-              </div>
-              <label>
-                Status
-                <select
-                  value={order.status}
-                  disabled={busy}
-                  onChange={(e) => updateStatus(order.order_code, e.target.value)}
-                >
-                  {ORDER_STATUSES.map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
-              </label>
-            </article>
-          )) : <p>No orders yet.</p>}
-        </div>
-      ) : null}
-
-      {tab === 'products' ? (
-        <div className="admin-products">
-          <form className="ef" onSubmit={addProduct}>
-            <h2>Add product</h2>
-            <ProductFields form={draft} setForm={setDraft} />
-            <ProductImages
-              pending={draftFiles}
-              onPick={pickDraftFiles}
-              onRemovePending={removeDraftFile}
-              disabled={busy}
-            />
-            <button className="btn acc" type="submit" disabled={busy}>Add product</button>
-          </form>
-          <label className="admin-search">
-            Search products
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, slug, or category" />
-          </label>
-          <div className="admin-list">
-            {visibleProducts.length ? visibleProducts.map((product) => (
-              <article key={product.slug} className="admin-card admin-product">
-                {editing === product.slug ? (
-                  <form className="ef" onSubmit={saveProduct}>
-                    <ProductFields form={editForm} setForm={setEditForm} slugLocked />
-                    <ProductImages
-                      images={editImages}
-                      onPick={addEditImages}
-                      onRemove={removeEditImage}
-                      disabled={busy}
-                    />
-                    <div className="admin-actions">
-                      <button className="btn acc" type="submit" disabled={busy}>Save</button>
-                      <button className="btn" type="button" onClick={() => setEditing('')} disabled={busy}>Cancel</button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <div>
-                      {product.images?.[0] ? <img className="admin-thumb" src={product.images[0]} alt="" /> : null}
-                      <p className="qo-kicker">{product.category} · {product.slug}</p>
-                      <h2>{product.name}</h2>
-                      <p>{product.leather_label} · {product.color_name} · {money(product.price)}</p>
-                      <p>{product.rating} ({product.reviews}) · {product.featured ? 'Featured' : 'Not featured'} · {product.active === false ? 'Hidden' : 'Visible'}</p>
-                      <p>{Array.isArray(product.images) && product.images.length ? `${product.images.length} image${product.images.length === 1 ? '' : 's'}` : 'No images yet'}</p>
-                    </div>
-                    <div className="admin-actions">
-                      <button type="button" className="btn" onClick={() => startEdit(product)} disabled={busy}>Edit</button>
-                      <button type="button" className="btn" onClick={() => removeProduct(product.slug)} disabled={busy}>Delete</button>
-                    </div>
-                  </>
-                )}
-              </article>
-            )) : <p>No products match that search.</p>}
+      </aside>
+      <div className="admin-body">
+        <header className="admin-top">
+          <h1>{TABS.find(([id]) => id === tab)[1]}</h1>
+          <div className="admin-top-actions">
+            <button type="button" className={`admin-icon${busy ? ' spin' : ''}`} onClick={() => setReloads((n) => n + 1)} disabled={busy} aria-label="Refresh" title="Refresh"><Icon name="refresh" /></button>
+            <a className="admin-icon" href="#orders" aria-label={`${badges.orders || 0} new orders`} title="New orders"><Icon name="bell" />{badges.orders ? <b /> : null}</a>
+            <span className="admin-user"><i aria-hidden="true">{session.user.email[0].toUpperCase()}</i><span>{session.user.email}</span></span>
           </div>
-        </div>
-      ) : null}
-
-      {tab === 'enquiries' ? (
-        <div className="admin-list">
-          {enquiries.length ? enquiries.map((row) => (
-            <article key={row.id} className="admin-card">
-              <div>
-                <p className="qo-kicker">{row.kind}</p>
-                <h2>{row.payload?.name || row.email}</h2>
-                <p>{row.email}{row.payload?.phone ? ` · ${row.payload.phone}` : ''}</p>
-                {row.payload?.organization ? <p>{row.payload.organization}</p> : null}
-                {row.payload?.quantity ? <p>Quantity: {row.payload.quantity}</p> : null}
-                <p>{row.payload?.message}</p>
-              </div>
-            </article>
-          )) : <p>No enquiries yet.</p>}
-        </div>
-      ) : null}
-
-      {tab === 'newsletter' ? (
-        <div className="admin-list">
-          {signups.length ? signups.map((row) => (
-            <article key={row.email} className="admin-card">
-              <div>
-                <h2>{row.email}</h2>
-                <p>{row.offer} · {new Date(row.created_at).toLocaleString()}</p>
-              </div>
-            </article>
-          )) : <p>No newsletter signups yet.</p>}
-        </div>
-      ) : null}
+        </header>
+        <main className="admin-main" ref={pageTop}>
+          {error ? <p className="admin-alert bad" role="alert">{error}</p> : null}
+          {note ? <p className="admin-alert" role="status">{note}</p> : null}
+          {orderCode || tab === 'orders' ? <AdminOrders {...page} code={orderCode} setCode={setOrderCode} /> : null}
+          {tab === 'dashboard' && !orderCode ? <Dashboard {...page} summary={summary} openOrder={setOrderCode} /> : null}
+          {tab === 'products' ? <AdminProducts {...page} /> : null}
+          {tab === 'reviews' ? <AdminReviews {...page} /> : null}
+          {tab === 'enquiries' ? <AdminEnquiries {...page} /> : null}
+          {tab === 'newsletter' ? <AdminNewsletter {...page} /> : null}
+        </main>
+      </div>
     </div>
   );
 }

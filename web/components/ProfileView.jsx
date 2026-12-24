@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { watchSession } from '../lib/account';
 import { releaseCartSession } from '../lib/cart';
 import { API_URL as API } from '../lib/config';
+import { orderStatusLabel } from '../lib/support';
 
 function money(value) {
   return `$${Number(value || 0).toFixed(0)}`;
@@ -125,7 +126,7 @@ export default function ProfileView() {
         {orders.length ? orders.map((order) => (
           <article key={order.code} className="admin-card">
             <div>
-              <p className="qo-kicker">{order.code} · {order.status}</p>
+              <p className="qo-kicker">{order.code} · {orderStatusLabel(order.status)}</p>
               <h3>{new Date(order.created_at).toLocaleDateString()}</h3>
               <ul>
                 {orderLines(order).map((item, index) => (
