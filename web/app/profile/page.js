@@ -1,22 +1,23 @@
-import ContentPage, { Section, pageMetadata } from '../../components/ContentPage';
+import { pageMetadata } from '../../components/ContentPage';
+import Nav from '../../components/Nav';
+import Footer from '../../components/Footer';
 import ProfileView from '../../components/ProfileView';
+import '../account.css';
 
 const PATH = '/profile';
 export const metadata = {
-  ...pageMetadata(PATH, 'Profile', 'See your Seam & Crest account details and previous orders.'),
+  ...pageMetadata(PATH, 'Your account', 'See your Seam & Crest orders, delivery details and account settings.'),
   robots: { index: false, follow: false },
 };
 
 export default function ProfilePage() {
   return (
-    <ContentPage
-      path={PATH}
-      title="Profile"
-      intro="Your account details and the jackets you have already ordered."
-    >
-      <Section id="profile">
+    <>
+      <Nav />
+      <main id="top" className="wrap acct">
         <ProfileView />
-      </Section>
-    </ContentPage>
+      </main>
+      <Footer />
+    </>
   );
 }

@@ -9,7 +9,12 @@ export default {
   async headers() {
     return [{
       source: '/:path*',
-      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
+      headers: [
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' }, // no other site can put the sign-in page inside its own
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      ],
     }];
   },
 };

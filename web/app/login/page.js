@@ -1,4 +1,5 @@
-import ContentPage, { Section, pageMetadata } from '../../components/ContentPage';
+import { pageMetadata } from '../../components/ContentPage';
+import AuthShell from '../../components/AuthShell';
 import AuthForm from '../../components/AuthForm';
 
 const PATH = '/login';
@@ -9,14 +10,13 @@ export const metadata = {
 
 export default function LoginPage() {
   return (
-    <ContentPage
-      path={PATH}
-      title="Sign in"
-      intro="An account is optional. You can add to cart and place an order without signing in."
+    <AuthShell
+      title="Welcome back"
+      lead="Sign in to see your orders and pick up your cart."
+      photo="/images/creation-street.jpg"
+      caption="Made for you, one jacket at a time."
     >
-      <Section id="login">
-        <AuthForm mode="login" />
-      </Section>
-    </ContentPage>
+      <AuthForm mode="login" />
+    </AuthShell>
   );
 }

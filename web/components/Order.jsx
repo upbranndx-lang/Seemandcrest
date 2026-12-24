@@ -4,6 +4,7 @@ import { store, useStore } from '../lib/store';
 import { BRAND } from '../lib/jacket';
 import { active, jacketSVG, merge, orderItem, spec } from '../lib/designer-model';
 import { postOrder } from '../lib/api';
+import { prefillCustomer, watchSession } from '../lib/account';
 
 const WA = process.env.NEXT_PUBLIC_WHATSAPP || 'PLACEHOLDER_NUMBER';
 const RX = { email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/, phone: /^\+?[\d\s()-]{7,}$/ };
@@ -13,7 +14,7 @@ const FIELDS = [
   ['email', 'Email*'],
   ['country', 'Country*'],
   ['city', 'City*'],
-  ['addr', 'Full address*'],
+  ['address', 'Full address*'],
 ];
 
 export default function Order() {
@@ -24,7 +25,7 @@ export default function Order() {
     email: '',
     country: '',
     city: '',
-    addr: '',
+    address: '',
     notes: '',
     pay: 'Cash on delivery',
     ack: false,
@@ -42,6 +43,7 @@ export default function Order() {
   useEffect(() => {
     setMounted(true);
     setEta(new Date(Date.now() + 14 * 864e5).toDateString());
+    return watchSession((session) => session && setF((current) => prefillCustomer(current, session.user)));
   }, []);
 
   const msg = (k) => {
@@ -55,7 +57,7 @@ export default function Order() {
   const waLink = (id) =>
     `https://wa.me/${WA}?text=` +
     encodeURIComponent(
-      `${BRAND} order ${id || '(not saved yet)'}\n${designs.map((it, i) => `#${i + 1} ${spec(it.s)}`).join('\n\n')}\nQty ${qty} of each · Total $${total}\n${f.name}, ${f.phone}, ${f.email}\n${f.addr}, ${f.city}, ${f.country}\nPayment: ${f.pay}\nNotes: ${f.notes}`,
+      `${BRAND} order ${id || '(not saved yet)'}\n${designs.map((it, i) => `#${i + 1} ${spec(it.s)}`).join('\n\n')}\nQty ${qty} of each · Total $${total}\n${f.name}, ${f.phone}, ${f.email}\n${f.address}, ${f.city}, ${f.country}\nPayment: ${f.pay}\nNotes: ${f.notes}`,
     );
 
   const submit = async (e) => {
@@ -73,7 +75,7 @@ export default function Order() {
             email: f.email.trim(),
             country: f.country.trim(),
             city: f.city.trim(),
-            address: f.addr.trim(),
+            address: f.address.trim(),
           },
           designs: Array(qty).fill(sent.map((it) => orderItem(merge(it.s)))).flat(),
           payment: f.pay,

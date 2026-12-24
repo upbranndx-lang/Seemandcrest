@@ -1,8 +1,9 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { SIZES } from '../lib/categories';
 import { recommendSize, toCm, toKg } from '../lib/size-from-body';
 import { postOrder } from '../lib/api';
+import { prefillCustomer, watchSession } from '../lib/account';
 import { addCatalogItem } from '../lib/cart';
 
 const MAIL = 'hello@atelier7.com';
@@ -36,6 +37,7 @@ export default function ProductView({ product }) {
   const [customer, setCustomer] = useState({
     name: '', phone: '', email: '', country: '', city: '', address: '',
   });
+  useEffect(() => watchSession((session) => session && setCustomer((now) => prefillCustomer(now, session.user))), []);
 
   const heightCm = toCm(height, heightUnit);
   const weightKg = toKg(weight, weightUnit);

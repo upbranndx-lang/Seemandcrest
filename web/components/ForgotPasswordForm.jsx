@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { authMessage, safeNext } from '../lib/account';
 import { supabase } from '../lib/supabase';
 
 export default function ForgotPasswordForm() {
@@ -10,11 +11,9 @@ export default function ForgotPasswordForm() {
   const [next, setNext] = useState('/login');
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const preset = params.get('email');
-    const dest = params.get('next');
-    if (preset) setEmail(preset);
-    if (dest && dest.startsWith('/')) setNext(dest);
+    // The email comes after "#", which browsers never send to a server or write in its logs.
+    try { setEmail(decodeURIComponent(window.location.hash.slice(1))); } catch { /* not an email we wrote */ }
+    setNext(safeNext(new URLSearchParams(window.location.search).get('next'), '/login'));
   }, []);
 
   async function onSubmit(e) {
@@ -33,27 +32,23 @@ export default function ForgotPasswordForm() {
         redirectTo: redirect.toString(),
       });
       if (resetError) throw resetError;
-      setNote('If this email has an account, we sent a reset link. Open that email to confirm and choose a new password.');
+      setNote('If this email has an account, we sent a reset link. Open it to choose a new password.');
     } catch (err) {
-      const message = err.message || 'Could not send the reset email.';
-      setError(/rate limit/i.test(message) ? 'Too many emails were sent just now. Wait a few minutes, then try again.' : message);
+      setError(authMessage(err));
     }
     setBusy(false);
   }
 
   return (
-    <form className="ef auth-card" onSubmit={onSubmit}>
-      <p className="auth-lead">
-        Enter the email on your account. We will send a confirmation link so you can choose a new password.
-      </p>
-      <label>
-        Email
+    <form className="acct-form" onSubmit={onSubmit}>
+      <label className="acct-field">
+        <span className="acct-label">Email</span>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
       </label>
-      {error ? <p className="pp-order-error" role="alert">{error}</p> : null}
-      {note ? <p className="pp-order-ok" role="status">{note}</p> : null}
+      {error ? <p className="acct-alert bad" role="alert">{error}</p> : null}
+      {note ? <p className="acct-alert" role="status">{note}</p> : null}
       <button className="btn acc" type="submit" disabled={busy}>
-        {busy ? 'Please wait…' : 'Send reset email'}
+        {busy ? 'Please wait…' : 'Send reset link'}
       </button>
       <p className="auth-switch">
         Remembered it? <a href={next === '/admin' ? '/admin' : '/login'}>Back to sign in</a>

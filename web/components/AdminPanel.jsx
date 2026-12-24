@@ -61,7 +61,7 @@ function Login() {
         {error ? <p className="admin-alert" role="alert">{error}</p> : null}
         <button className="admin-btn primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="admin-forgot">
-          <a href={`/forgot-password?next=/admin${email.trim() ? `&email=${encodeURIComponent(email.trim())}` : ''}`}>Forgot password</a>
+          <a href={`/forgot-password?next=/admin${email.trim() ? `#${encodeURIComponent(email.trim())}` : ''}`}>Forgot password</a>
         </p>
       </form>
     </main>

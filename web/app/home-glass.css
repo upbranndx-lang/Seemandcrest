@@ -918,9 +918,7 @@ body { background: #F7F7F7; }
 .home-glass .cp-cards a,
 .home-glass .cp-dl a,
 .home-glass .cp-aside a,
-.home-glass .auth-switch a,
 .home-glass .cart-page a,
-.home-glass .profile-page a,
 .home-glass .fqs-empty a,
 .home-glass .qo-note a { color: #141210; }
 .home-glass .cat-diff,
@@ -1104,4 +1102,37 @@ body { background: #F7F7F7; }
   background: var(--lab-acc, #c8873a);
   border-color: var(--lab-acc, #c8873a);
   color: #1a1209;
+}
+
+/* Dropdowns. Browsers without base-select show their own open list. */
+.home-glass select:not(.admin-app *) {
+  appearance: none;
+  padding-right: 38px;
+  background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M6 9l6 6 6-6' fill='none' stroke='%23141210' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right 12px center / 16px;
+  cursor: pointer;
+}
+@supports (appearance: base-select) {
+  .home-glass select:not(.admin-app *),
+  .home-glass select:not(.admin-app *)::picker(select) { appearance: base-select; }
+  .home-glass select:not(.admin-app *)::picker-icon { display: none; }
+  .home-glass select:not(.admin-app *)::picker(select) {
+    margin-block: 6px;
+    padding: 6px;
+    border: 1px solid rgba(20, 18, 16, 0.14);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 18px 40px -16px rgba(20, 18, 16, 0.35);
+  }
+  .home-glass select:not(.admin-app *) option {
+    min-height: 40px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    color: #141210;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .home-glass select:not(.admin-app *) option:is(:hover, :focus-visible) { background: #eff0f2; outline: 0; }
+  .home-glass select:not(.admin-app *) option:checked { background: #141210; color: #fff; }
+  .home-glass select:not(.admin-app *) option:checked:focus-visible { outline: 2px solid #141210; outline-offset: 1px; }
+  .home-glass select:not(.admin-app *) option::checkmark { display: none; }
 }

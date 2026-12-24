@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { postOrder } from '../lib/api';
-import { watchSession } from '../lib/account';
+import { prefillCustomer, watchSession } from '../lib/account';
 import {
   catalogCount,
   clearCatalogCart,
@@ -35,13 +35,7 @@ export default function CartView() {
     const stopCart = subscribeCart(() => setItems(getCart().catalog));
     const stopAuth = watchSession((next) => {
       setSession(next);
-      if (next?.user?.email) {
-        setCustomer((current) => ({
-          ...current,
-          email: current.email || next.user.email,
-          name: current.name || next.user.user_metadata?.full_name || '',
-        }));
-      }
+      if (next) setCustomer((current) => prefillCustomer(current, next.user));
       syncCartForSession(next);
     });
     return () => {

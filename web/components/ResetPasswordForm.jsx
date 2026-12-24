@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { safeNext } from '../lib/account';
+import { authMessage, cameFromEmailLink, safeNext } from '../lib/account';
 import { supabase } from '../lib/supabase';
+import PasswordField from './PasswordField';
 
 async function recoverSession() {
   if (!supabase) return false;
@@ -21,7 +22,7 @@ async function recoverSession() {
     return true;
   }
   const { data } = await supabase.auth.getSession();
-  return !!data.session;
+  return cameFromEmailLink(data.session);
 }
 
 export default function ResetPasswordForm() {
@@ -63,55 +64,34 @@ export default function ResetPasswordForm() {
     try {
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) throw updateError;
-      setNote('Password updated. You can sign in with the new password.');
+      setNote('Password updated. Opening your account…');
       const next = new URLSearchParams(window.location.search).get('next');
       window.setTimeout(() => {
         window.location.href = safeNext(next, '/login');
       }, 900);
     } catch (err) {
-      setError(err.message || 'Could not update the password.');
+      setError(authMessage(err));
     }
     setBusy(false);
   }
 
-  if (!ready) return <p>Checking your reset link…</p>;
+  if (!ready) return <p role="status">Checking your reset link…</p>;
 
   if (!allowed) {
     return (
-      <div className="auth-card">
-        <p className="pp-order-error" role="alert">{error}</p>
-        <p className="auth-switch"><a href="/forgot-password">Request a new reset email</a></p>
+      <div className="acct-form">
+        <p className="acct-alert bad" role="alert">{error}</p>
+        <a className="btn acc" href="/forgot-password">Request a new link</a>
       </div>
     );
   }
 
   return (
-    <form className="ef auth-card" onSubmit={onSubmit}>
-      <p className="auth-lead">Choose a new password for your account.</p>
-      <label>
-        New password
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-          required
-          minLength={6}
-        />
-      </label>
-      <label>
-        Confirm password
-        <input
-          type="password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          autoComplete="new-password"
-          required
-          minLength={6}
-        />
-      </label>
-      {error ? <p className="pp-order-error" role="alert">{error}</p> : null}
-      {note ? <p className="pp-order-ok" role="status">{note}</p> : null}
+    <form className="acct-form" onSubmit={onSubmit}>
+      <PasswordField label="New password" value={password} onChange={setPassword} fresh />
+      <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} fresh />
+      {error ? <p className="acct-alert bad" role="alert">{error}</p> : null}
+      {note ? <p className="acct-alert" role="status">{note}</p> : null}
       <button className="btn acc" type="submit" disabled={busy}>
         {busy ? 'Please wait…' : 'Save new password'}
       </button>

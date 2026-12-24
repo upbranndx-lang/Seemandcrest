@@ -8,6 +8,32 @@ export function safeNext(value, fallback) {
   return url.pathname + url.search + url.hash;
 }
 
+// Supabase errors in words a customer can act on.
+export function authMessage(err) {
+  if (err?.code === 'invalid_credentials') return 'Email or password is wrong.';
+  if (/rate_limit/.test(err?.code)) return 'Too many tries just now. Wait a few minutes, then try again.';
+  if (err?.code === 'same_password') return 'Choose a password that is different from the current one.';
+  return err?.message || 'Something went wrong. Please try again.';
+}
+
+// Signed in from an emailed link, not with a password. Only then may /reset-password skip the current password.
+export function cameFromEmailLink(session) {
+  try {
+    const claims = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return claims.amr.some(({ method }) => method !== 'password');
+  } catch {
+    return false;
+  }
+}
+
+// Fills the empty checkout fields from what the customer saved on /profile.
+export function prefillCustomer(current, user) {
+  const saved = user?.user_metadata || {};
+  const fields = { name: saved.full_name, phone: saved.phone, email: user?.email, country: saved.country, city: saved.city, address: saved.address };
+  const filled = Object.entries(fields).map(([key, value]) => [key, current[key] || String(value || '')]);
+  return { ...current, ...Object.fromEntries(filled) };
+}
+
 export async function getSession() {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();

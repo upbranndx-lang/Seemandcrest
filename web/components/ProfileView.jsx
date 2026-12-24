@@ -1,146 +1,101 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { watchSession } from '../lib/account';
-import { releaseCartSession } from '../lib/cart';
-import { API_URL as API } from '../lib/config';
-import { orderStatusLabel } from '../lib/support';
+import { getAccessToken, watchSession } from '../lib/account';
+import { catalogCount, hydrateCart, releaseCartSession, subscribeCart } from '../lib/cart';
+import { API_URL } from '../lib/config';
+import ProfileOrders from './ProfileOrders';
+import { DetailsForm, SecurityCard } from './ProfileSettings';
 
-function money(value) {
-  return `$${Number(value || 0).toFixed(0)}`;
-}
-
-function orderLines(order) {
-  if (Array.isArray(order.items) && order.items.length) return order.items;
-  if (order.kind === 'catalog') {
-    return [{
-      name: order.name || order.product_slug,
-      size: order.size,
-      quantity: order.quantity,
-      price: order.total,
-    }];
-  }
-  return [{
-    name: `Design lab · ${order.style || 'custom'}`,
-    size: order.size,
-    quantity: order.quantity,
-    price: order.total,
-  }];
+async function request(method, body) {
+  const r = await fetch(`${API_URL}/api/account`, {
+    method,
+    headers: { Authorization: `Bearer ${await getAccessToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body && JSON.stringify(body),
+  }).catch(() => { throw new Error('Check your connection and try again.'); });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? 'Your sign-in has expired. Sign out, then sign in again.' : data.error || 'Please try again.');
+  return data;
 }
 
 export default function ProfileView() {
   const [session, setSession] = useState(undefined);
-  const [profile, setProfile] = useState(null);
-  const [orders, setOrders] = useState([]);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [account, setAccount] = useState(null);
+  const [cart, setCart] = useState(0);
   const [error, setError] = useState('');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const leaving = useRef(false);
+  const userId = session?.user?.id;
 
   useEffect(() => watchSession(setSession), []);
+  useEffect(() => {
+    hydrateCart();
+    setCart(catalogCount());
+    return subscribeCart(() => setCart(catalogCount()));
+  }, []);
+
+  const load = useCallback(() => {
+    setError('');
+    request('GET').then(setAccount).catch((err) => setError(err.message));
+  }, []);
 
   useEffect(() => {
-    if (session === undefined || leaving) return undefined;
-    if (!session) {
-      window.location.href = '/login?next=/profile';
-      return undefined;
-    }
-    let active = true;
-    setBusy(true);
-    fetch(`${API}/api/account`, { headers: { Authorization: `Bearer ${session.access_token}` } })
-      .then(async (r) => {
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data.error || 'Could not load profile');
-        if (!active) return;
-        setProfile(data.profile);
-        setOrders(data.orders || []);
-        setName(data.profile?.full_name || '');
-        setPhone(data.profile?.phone || '');
-      })
-      .catch((err) => active && setError(err.message))
-      .finally(() => active && setBusy(false));
-    return () => { active = false; };
-  }, [session]);
-
-  async function saveProfile(e) {
-    e.preventDefault();
-    if (!session) return;
-    setBusy(true);
-    setError('');
-    setNote('');
-    try {
-      const r = await fetch(`${API}/api/account`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ full_name: name.trim(), phone: phone.trim() }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || 'Could not save profile');
-      setProfile(data.profile);
-      setNote('Profile saved.');
-    } catch (err) {
-      setError(err.message);
-    }
-    setBusy(false);
-  }
+    if (session === undefined || leaving.current) return;
+    // The signup email link lands here, with its result after "#".
+    const link = new URLSearchParams(window.location.hash.slice(1));
+    const confirmed = link.has('access_token') ? '1' : link.has('error') ? '0' : '';
+    if (confirmed) window.history.replaceState({}, '', '/profile');
+    if (session) load();
+    else window.location.replace(confirmed ? `/login?confirmed=${confirmed}` : '/login?next=/profile');
+  }, [session === undefined, userId]);
 
   async function signOut() {
-    setLeaving(true);
-    await supabase?.auth.signOut();
+    leaving.current = true;
+    await supabase.auth.signOut({ scope: 'local' });
     releaseCartSession();
     window.location.href = '/';
   }
 
-  if (leaving) return <p>Signing out…</p>;
-  if (session === undefined || (!session && !error)) return <p>Checking your account…</p>;
-  if (!session) return <p>Redirecting to sign in…</p>;
+  if (!session) return <p role="status">Checking your account…</p>;
+
+  const { user } = session;
+  const name = account?.profile.full_name || user.user_metadata?.full_name || '';
+  const orders = account?.orders || [];
+  const active = orders.filter((order) => !['delivered', 'cancelled'].includes(order.status)).length;
 
   return (
-    <div className="profile-page">
-      <form className="ef" onSubmit={saveProfile}>
-        <h2>Your details</h2>
-        <p>{profile?.email || session.user?.email}</p>
-        <label>
-          Full name
-          <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
-        </label>
-        <label>
-          Phone
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </label>
-        {error ? <p className="pp-order-error" role="alert">{error}</p> : null}
-        {note ? <p className="pp-order-ok" role="status">{note}</p> : null}
-        <div className="admin-actions">
-          <button className="btn acc" type="submit" disabled={busy}>Save profile</button>
-          <button className="btn" type="button" onClick={signOut}>Sign out</button>
+    <>
+      <header className="acct-card acct-head">
+        <span className="acct-avatar" aria-hidden="true">{(name || user.email)[0].toUpperCase()}</span>
+        <div>
+          <h1>{name ? `Hi, ${name.split(/\s+/)[0]}` : 'Your account'}</h1>
+          <p>{user.email}</p>
         </div>
-      </form>
-
-      <section className="profile-orders" aria-labelledby="orders-heading">
-        <h2 id="orders-heading">Previous orders</h2>
-        {orders.length ? orders.map((order) => (
-          <article key={order.code} className="admin-card">
-            <div>
-              <p className="qo-kicker">{order.code} · {orderStatusLabel(order.status)}</p>
-              <h3>{new Date(order.created_at).toLocaleDateString()}</h3>
-              <ul>
-                {orderLines(order).map((item, index) => (
-                  <li key={`${order.code}-${index}`}>
-                    {item.name} · Size {item.size || '—'} · Qty {item.quantity} · {money(item.price)}
-                  </li>
-                ))}
-              </ul>
-              <p>{order.quantity} {order.quantity === 1 ? 'jacket' : 'jackets'} · Total {money(order.total)} · {order.payment}</p>
-              <p><a href={`/track-order?code=${encodeURIComponent(order.code)}`}>Track this order</a></p>
-            </div>
-          </article>
-        )) : <p>No orders on this account yet. Guest orders placed with this email will show here too.</p>}
-      </section>
-    </div>
+        <button type="button" className="btn" onClick={signOut}>Sign out</button>
+        <dl>
+          <div><dt>Orders</dt><dd>{account ? orders.length : '…'}</dd></div>
+          <div><dt>In progress</dt><dd>{account ? active : '…'}</dd></div>
+          <div><dt>In your cart</dt><dd>{cart}{cart ? <a href="/cart">Open cart</a> : null}</dd></div>
+          <div><dt>Customer since</dt><dd>{new Date(user.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short' })}</dd></div>
+        </dl>
+      </header>
+      {error ? (
+        <div className="acct-alert bad" role="alert">
+          <p>We could not load your orders and details. {error}</p>
+          <button type="button" className="btn" onClick={load}>Try again</button>
+        </div>
+      ) : null}
+      <div className="acct-cols">
+        <section className="acct-orders" aria-labelledby="orders-heading">
+          <h2 id="orders-heading">Your orders</h2>
+          {account ? <ProfileOrders orders={orders} /> : error ? null : <p role="status">Loading your orders…</p>}
+        </section>
+        <div className="acct-side">
+          {account ? (
+            <DetailsForm user={user} profile={account.profile} request={request} onSaved={(profile) => setAccount((now) => ({ ...now, profile }))} />
+          ) : null}
+          <SecurityCard email={user.email} />
+        </div>
+      </div>
+    </>
   );
 }

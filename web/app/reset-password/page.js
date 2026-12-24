@@ -1,4 +1,5 @@
-import ContentPage, { Section, pageMetadata } from '../../components/ContentPage';
+import { pageMetadata } from '../../components/ContentPage';
+import AuthShell from '../../components/AuthShell';
 import ResetPasswordForm from '../../components/ResetPasswordForm';
 
 const PATH = '/reset-password';
@@ -9,14 +10,13 @@ export const metadata = {
 
 export default function ResetPasswordPage() {
   return (
-    <ContentPage
-      path={PATH}
-      title="Reset password"
-      intro="Confirm the email link, then save a new password."
+    <AuthShell
+      title="Choose a new password"
+      lead="Use one that you do not use on any other site."
+      photo="/images/creation-street.jpg"
+      caption="Made for you, one jacket at a time."
     >
-      <Section id="reset-password">
-        <ResetPasswordForm />
-      </Section>
-    </ContentPage>
+      <ResetPasswordForm />
+    </AuthShell>
   );
 }

@@ -48,7 +48,7 @@ const needAdmin = async (req, res, next) => {
     const { data, error } = await db.auth.getUser(token);
     const email = String(data?.user?.email || '').trim().toLowerCase();
     if (error || !data?.user) return res.status(401).json({ error: 'Unauthorized' });
-    if (!allowed.includes(email)) return res.status(403).json({ error: 'This account cannot open admin' });
+    if (!allowed.includes(email) || !data.user.email_confirmed_at) return res.status(403).json({ error: 'This account cannot open admin' });
     next();
   } catch (error) {
     console.error(error);
@@ -445,15 +445,17 @@ app.put('/api/cart', needDb, needUser, async (req, res) => {
 app.get('/api/account', needDb, needUser, async (req, res) => {
   try {
     const profile = await ensureProfile(req.user);
-    const email = String(req.user.email || '').trim().toLowerCase();
+    // Guest orders are matched by email, so only an address the customer has confirmed counts.
+    const email = req.user.email_confirmed_at ? String(req.user.email || '').trim().toLowerCase() : '';
+    const mine = `user_id.eq.${req.user.id}`;
     const { data, error } = await db.from('orders')
       .select('order_code,status,created_at,quantity,total,payment,kind,product_slug,size,design,customer,user_id')
-      .or(`user_id.eq.${req.user.id},customer->>email.ilike."${email.replace(/["\\]/g, '\\$&')}"`)
+      .or(email ? `${mine},customer->>email.ilike."${email.replace(/["\\]/g, '\\$&')}"` : mine)
       .order('created_at', { ascending: false })
       .limit(100);
     if (error) return dbFail(res, error, 'Could not load orders');
     const orders = (data || [])
-      .filter((row) => row.user_id === req.user.id || String(row.customer?.email || '').toLowerCase() === email)
+      .filter((row) => row.user_id === req.user.id || (email && String(row.customer?.email || '').toLowerCase() === email))
       .map((row) => ({
         code: row.order_code,
         status: row.status,
@@ -467,6 +469,10 @@ app.get('/api/account', needDb, needUser, async (req, res) => {
         name: row.design?.name || row.product_slug,
         style: row.design?.style,
         items: Array.isArray(row.design?.items) ? row.design.items : [],
+        // Not on guest orders: a mistyped email there would show a stranger's address.
+        delivery: row.user_id === req.user.id
+          ? { name: row.customer?.name, phone: row.customer?.phone, address: row.customer?.address, city: row.customer?.city, country: row.customer?.country }
+          : null,
       }));
     res.json({ profile, orders });
   } catch (error) {

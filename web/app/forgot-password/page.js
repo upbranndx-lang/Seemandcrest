@@ -1,4 +1,5 @@
-import ContentPage, { Section, pageMetadata } from '../../components/ContentPage';
+import { pageMetadata } from '../../components/ContentPage';
+import AuthShell from '../../components/AuthShell';
 import ForgotPasswordForm from '../../components/ForgotPasswordForm';
 
 const PATH = '/forgot-password';
@@ -9,14 +10,13 @@ export const metadata = {
 
 export default function ForgotPasswordPage() {
   return (
-    <ContentPage
-      path={PATH}
-      title="Forgot password"
-      intro="We will email a confirmation link so you can choose a new password."
+    <AuthShell
+      title="Forgot your password?"
+      lead="Enter your account email and we will send you a link to choose a new one."
+      photo="/images/creation-street.jpg"
+      caption="Made for you, one jacket at a time."
     >
-      <Section id="forgot-password">
-        <ForgotPasswordForm />
-      </Section>
-    </ContentPage>
+      <ForgotPasswordForm />
+    </AuthShell>
   );
 }
