@@ -1,8 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminRequest, adminUploadImage } from '../lib/api';
-import { supabase } from '../lib/supabase';
-import { getAccessToken, watchSession } from '../lib/account';
+import { supabase, temporaryClient } from '../lib/supabase';
+import { askIsOwner, authMessage, getAccessToken, watchSession } from '../lib/account';
 import { orderStatusLabel } from '../lib/support';
 import AdminOrders from './AdminOrders';
 import AdminProducts from './AdminProducts';
@@ -23,7 +23,7 @@ const tabFromHash = () => {
   return TABS.some(([key]) => key === id) ? id : 'dashboard';
 };
 
-function Login() {
+function Login({ signedInAs }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(supabase ? '' : 'Admin login is not configured.');
@@ -34,12 +34,19 @@ function Login() {
     if (!supabase) return;
     setBusy(true);
     setError('');
-    const { error: signError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (signError) {
-      setError({
-        'Email not confirmed': 'Confirm this email in Supabase first.',
-        'Invalid login credentials': 'Email or password is wrong.',
-      }[signError.message] || signError.message || 'Could not sign in.');
+    const check = temporaryClient();
+    try {
+      const { data, error: signError } = await check.auth.signInWithPassword({ email: email.trim(), password });
+      if (signError) throw signError;
+      const owner = await askIsOwner(data.session).catch(() => {
+        throw new Error('Could not reach the store server, so you were not signed in. Try again.');
+      });
+      if (!owner) throw new Error('This is not the owner account, so you were not signed in.');
+      const { error: sessionError } = await supabase.auth.setSession(data.session);
+      if (sessionError) throw sessionError;
+    } catch (err) {
+      check.auth.signOut({ scope: 'local' }).catch(() => {}); // ends the refused session at Supabase too
+      setError(authMessage(err));
     }
     setBusy(false);
   }
@@ -50,6 +57,7 @@ function Login() {
         <img src="/images/logo.png" alt="Seam & Crest" />
         <h1>Admin</h1>
         <p>Sign in with the owner account to manage the store.</p>
+        {signedInAs ? <p>You are signed in to the store as {signedInAs}. That account cannot open admin.</p> : null}
         <label>
           Email
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -58,7 +66,7 @@ function Login() {
           Password
           <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
-        {error ? <p className="admin-alert" role="alert">{error}</p> : null}
+        {error ? <p className="admin-alert bad" role="alert">{error}</p> : null}
         <button className="admin-btn primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="admin-forgot">
           <a href={`/forgot-password?next=/admin${email.trim() ? `#${encodeURIComponent(email.trim())}` : ''}`}>Forgot password</a>
@@ -202,16 +210,16 @@ export default function AdminPanel() {
   const signOut = () => supabase.auth.signOut({ scope: 'local' }).then(() => setSummary(null));
 
   if (session === undefined) return <p className="admin-loading">Checking sign-in…</p>;
-  if (!session) return <Login />;
+  if (!session || denied) return <Login signedInAs={session?.user.email} />;
   // Nothing of the panel shows until the server has confirmed that this account is an owner.
-  if (denied || !summary) {
+  if (!summary) {
     return (
       <main className="admin-app admin-auth">
         <div className="admin-login-card">
           <img src="/images/logo.png" alt="Seam & Crest" />
-          <h1>{denied ? 'No access' : error ? 'Could not open admin' : 'Checking access…'}</h1>
-          <p>{denied ? `${session.user.email} cannot open admin. Sign in with the owner account.` : error || session.user.email}</p>
-          {error && !denied ? <button type="button" className="admin-btn primary" onClick={() => { setError(''); loadSummary(); }}>Try again</button> : null}
+          <h1>{error ? 'Could not open admin' : 'Checking access…'}</h1>
+          <p>{error || session.user.email}</p>
+          {error ? <button type="button" className="admin-btn primary" onClick={() => { setError(''); loadSummary(); }}>Try again</button> : null}
           <button type="button" className="admin-btn" onClick={signOut}>Sign out</button>
         </div>
       </main>

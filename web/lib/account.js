@@ -1,3 +1,4 @@
+import { API_URL } from './config';
 import { supabase } from './supabase';
 
 // Only same-site paths: "//evil.com" and "/\\evil.com" also start with "/".
@@ -43,6 +44,26 @@ export async function getSession() {
 export async function getAccessToken() {
   const session = await getSession();
   return session?.access_token || '';
+}
+
+const roleKey = (session) => `a7role:${session.user.id}`;
+export async function askIsOwner(session) {
+  const r = await fetch(`${API_URL}/api/account/role`, { headers: { Authorization: `Bearer ${session.access_token}` } });
+  if (!r.ok) throw new Error('role');
+  const owner = (await r.json()).admin === true;
+  sessionStorage.setItem(roleKey(session), owner ? 'owner' : 'customer');
+  return owner;
+}
+
+// Only decides which links and pages to show, so one answer per browser tab is enough. The server guards the data.
+export async function isOwner(session) {
+  if (!session) return false;
+  try {
+    const known = sessionStorage.getItem(roleKey(session));
+    return known ? known === 'owner' : await askIsOwner(session);
+  } catch {
+    return false; // the server could not be asked: treat as a customer, and ask again on the next page
+  }
 }
 
 export function watchSession(onChange) {

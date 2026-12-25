@@ -38,17 +38,16 @@ const dbFail = (res, error, fallback) => {
   }
   return res.status(500).json({ error: fallback });
 };
+const isOwner = (user) => Boolean(user.email_confirmed_at) && adminEmails().includes(String(user.email || '').trim().toLowerCase());
 const needAdmin = async (req, res, next) => {
   try {
     const header = req.get('authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     if (!token) return res.status(401).json({ error: 'Unauthorized' });
-    const allowed = adminEmails();
-    if (!allowed.length) return res.status(503).json({ error: 'Admin login is not configured' });
+    if (!adminEmails().length) return res.status(503).json({ error: 'Admin login is not configured' });
     const { data, error } = await db.auth.getUser(token);
-    const email = String(data?.user?.email || '').trim().toLowerCase();
     if (error || !data?.user) return res.status(401).json({ error: 'Unauthorized' });
-    if (!allowed.includes(email) || !data.user.email_confirmed_at) return res.status(403).json({ error: 'This account cannot open admin' });
+    if (!isOwner(data.user)) return res.status(403).json({ error: 'This account cannot open admin' });
     next();
   } catch (error) {
     console.error(error);
@@ -441,6 +440,9 @@ app.put('/api/cart', needDb, needUser, async (req, res) => {
     return dbFail(res, error, 'Could not save cart');
   }
 });
+
+// Tells the site whether to show Admin or Profile. The admin routes check the owner again themselves.
+app.get('/api/account/role', needDb, needUser, (req, res) => res.json({ admin: isOwner(req.user) }));
 
 app.get('/api/account', needDb, needUser, async (req, res) => {
   try {

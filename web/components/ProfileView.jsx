@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { getAccessToken, watchSession } from '../lib/account';
+import { getAccessToken, isOwner, watchSession } from '../lib/account';
 import { catalogCount, hydrateCart, releaseCartSession, subscribeCart } from '../lib/cart';
 import { API_URL } from '../lib/config';
 import ProfileOrders from './ProfileOrders';
@@ -20,6 +20,7 @@ async function request(method, body) {
 
 export default function ProfileView() {
   const [session, setSession] = useState(undefined);
+  const [customer, setCustomer] = useState(false); // the owner has no profile page, so wait until this is known
   const [account, setAccount] = useState(null);
   const [cart, setCart] = useState(0);
   const [error, setError] = useState('');
@@ -44,8 +45,16 @@ export default function ProfileView() {
     const link = new URLSearchParams(window.location.hash.slice(1));
     const confirmed = link.has('access_token') ? '1' : link.has('error') ? '0' : '';
     if (confirmed) window.history.replaceState({}, '', '/profile');
-    if (session) load();
-    else window.location.replace(confirmed ? `/login?confirmed=${confirmed}` : '/login?next=/profile');
+    if (session) {
+      isOwner(session).then((owner) => {
+        if (owner) {
+          window.location.replace('/admin');
+          return;
+        }
+        setCustomer(true);
+        load();
+      });
+    } else window.location.replace(confirmed ? `/login?confirmed=${confirmed}` : '/login?next=/profile');
   }, [session === undefined, userId]);
 
   async function signOut() {
@@ -55,7 +64,7 @@ export default function ProfileView() {
     window.location.href = '/';
   }
 
-  if (!session) return <p role="status">Checking your account…</p>;
+  if (!session || !customer) return <p role="status">Checking your account…</p>;
 
   const { user } = session;
   const name = account?.profile.full_name || user.user_metadata?.full_name || '';

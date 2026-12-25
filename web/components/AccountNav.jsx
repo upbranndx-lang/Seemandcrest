@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { watchSession } from '../lib/account';
-import { BagIcon, UserIcon } from './NavIcons';
+import { isOwner, watchSession } from '../lib/account';
+import { AdminIcon, BagIcon, UserIcon } from './NavIcons';
 import { catalogCount, getCart, hydrateCart, subscribeCart } from '../lib/cart';
 
 export default function AccountNav({ lab }) {
   const [session, setSession] = useState(null);
+  const [owner, setOwner] = useState(false);
   const [count, setCount] = useState(0);
 
   useEffect(() => {
@@ -19,6 +20,14 @@ export default function AccountNav({ lab }) {
     };
   }, []);
 
+  const userId = session?.user.id;
+  useEffect(() => {
+    let current = true;
+    isOwner(session).then((answer) => current && setOwner(answer));
+    return () => { current = false; };
+  }, [userId]);
+
+  const [href, label] = !session ? ['/login', 'Sign in'] : owner ? ['/admin', 'Admin'] : ['/profile', 'Profile'];
   return (
     <div className="nav-account">
       {lab ? null : (
@@ -28,9 +37,9 @@ export default function AccountNav({ lab }) {
           {count > 0 ? <span className="badge">{count}</span> : null}
         </a>
       )}
-      <a className="nav-link" href={session ? '/profile' : '/login'}>
-        <UserIcon />
-        <span className="nav-text">{session ? 'Profile' : 'Sign in'}</span>
+      <a className="nav-link" href={href}>
+        {session && owner ? <AdminIcon /> : <UserIcon />}
+        <span className="nav-text">{label}</span>
       </a>
     </div>
   );
