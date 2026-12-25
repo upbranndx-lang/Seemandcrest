@@ -34,7 +34,7 @@ const dbFail = (res, error, fallback) => {
     return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, and supabase/reviews.sql in the Supabase SQL editor.' });
   }
   if (error?.code === '42703' || error?.code === 'PGRST204') {
-    return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql and supabase/accounts.sql in the Supabase SQL editor.' });
+    return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql, supabase/accounts.sql, and supabase/product-seo.sql in the Supabase SQL editor.' });
   }
   return res.status(500).json({ error: fallback });
 };
@@ -141,7 +141,7 @@ async function pricedCatalog(items) {
   return lines;
 }
 
-const PRODUCT_COLS = 'slug,name,style,leather,leather_label,color_name,price,rating,reviews,category,featured,sort,images';
+const PRODUCT_COLS = 'slug,name,style,leather,leather_label,color_name,price,rating,reviews,category,featured,sort,images,sku,description,seo_title,seo_description,seo_keywords,image_alt,og_title,og_description,image_alts,schema_json,features';
 const IMAGE_BUCKET = 'product-images';
 const IMAGE_TYPES = {
   'image/jpeg': 'jpg',
@@ -158,6 +158,10 @@ const imagePathFromUrl = (url) => {
   return at >= 0 ? decodeURIComponent(value.slice(at + marker.length)) : '';
 };
 const asImages = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string' && item) : []);
+const asAlts = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+const cleanAlts = (alts, images) => Object.fromEntries(
+  asImages(images).map((url) => [url, String(asAlts(alts)[url] || '').trim().slice(0, 120)]),
+);
 async function removeStoredImages(urls) {
   const paths = asImages(urls).map(imagePathFromUrl).filter(Boolean);
   if (!paths.length) return;
@@ -199,6 +203,26 @@ const ProductBody = z.object({
   featured: z.boolean().optional().default(false),
   sort: z.number().int().min(0).max(10000).optional().default(0),
   active: z.boolean().optional().default(true),
+  sku: z.string().trim().max(40).optional().default(''),
+  description: z.string().trim().max(2000).optional().default(''),
+  seo_title: z.string().trim().max(70).optional().default(''),
+  seo_description: z.string().trim().max(180).optional().default(''),
+  seo_keywords: z.string().trim().max(200).optional().default(''),
+  image_alt: z.string().trim().max(120).optional().default(''),
+  og_title: z.string().trim().max(70).optional().default(''),
+  og_description: z.string().trim().max(200).optional().default(''),
+  image_alts: z.record(z.string().max(500), z.string().trim().max(120)).optional().default({}),
+  schema_json: z.string().max(8000).optional().default('').refine((value) => {
+    const text = value.trim();
+    if (!text) return true;
+    try {
+      const parsed = JSON.parse(text);
+      return Boolean(parsed) && typeof parsed === 'object';
+    } catch {
+      return false;
+    }
+  }, 'Schema must be valid JSON'),
+  features: z.string().max(2000).optional().default(''),
 });
 const ProductPatch = ProductBody.omit({ slug: true }).partial().extend({ images: z.array(z.string().max(500)).max(MAX_PRODUCT_IMAGES).optional() });
 const ReviewBody = z.object({
@@ -710,11 +734,16 @@ app.patch('/api/admin/products/:slug', needDb, needAdmin, async (req, res) => {
   const patch = { ...parsed.data };
   if (patch.category) patch.style = styleForCategory(patch.category);
   if (!Object.keys(patch).length) return res.status(400).json({ error: 'No product changes sent' });
-  if (patch.images) { // only the order can change here; uploads and removals have their own routes
-    const { data: current, error: loadError } = await db.from('products').select('images').eq('slug', slug).maybeSingle();
+  if (patch.images || patch.image_alts) {
+    const { data: current, error: loadError } = await db.from('products').select('images,image_alts').eq('slug', slug).maybeSingle();
     if (loadError) return dbFail(res, loadError, 'Could not update product');
-    if (JSON.stringify([...patch.images].sort()) !== JSON.stringify(asImages(current?.images).sort())) {
+    if (patch.images && JSON.stringify([...patch.images].sort()) !== JSON.stringify(asImages(current?.images).sort())) {
       return res.status(409).json({ error: 'The images changed. Refresh and try again.' });
+    }
+    if (patch.image_alts) patch.image_alts = cleanAlts(patch.image_alts, current?.images);
+    if (patch.image_alts && !patch.image_alt) {
+      const first = asImages(current?.images)[0];
+      if (first) patch.image_alt = patch.image_alts[first] || '';
     }
   }
   const { data, error } = await db.from('products').update(patch).eq('slug', slug).select(ADMIN_PRODUCT_COLS).maybeSingle();
@@ -770,13 +799,15 @@ app.delete('/api/admin/products/:slug/images', needDb, needAdmin, async (req, re
   const slug = String(req.params.slug || '').trim().toLowerCase();
   const url = String(req.body?.url || '').trim();
   if (!slug || !url) return res.status(400).json({ error: 'Product slug and image URL are required' });
-  const { data: product, error: loadError } = await db.from('products').select('slug,images').eq('slug', slug).maybeSingle();
+  const { data: product, error: loadError } = await db.from('products').select('slug,images,image_alts').eq('slug', slug).maybeSingle();
   if (loadError) return dbFail(res, loadError, 'Could not load product');
   if (!product) return res.status(404).json({ error: 'Product not found' });
   const images = asImages(product.images);
   if (!images.includes(url)) return res.status(404).json({ error: 'Image not found' });
   const next = images.filter((item) => item !== url);
-  const { data, error } = await db.from('products').update({ images: next }).eq('slug', slug).select(ADMIN_PRODUCT_COLS).maybeSingle();
+  const alts = { ...asAlts(product.image_alts) };
+  delete alts[url];
+  const { data, error } = await db.from('products').update({ images: next, image_alts: alts, image_alt: alts[next[0]] || '' }).eq('slug', slug).select(ADMIN_PRODUCT_COLS).maybeSingle();
   if (error) return dbFail(res, error, 'Could not remove image');
   await removeStoredImages([url]);
   res.json({ product: data });

@@ -21,24 +21,41 @@ const LEATHERS = [['cow', 'Cowhide'], ['lamb', 'Lambskin'], ['goat', 'Goatskin']
 const EMPTY = {
   slug: '', name: '', category: 'varsity-jackets', leather: 'cow', leather_label: '', color_name: '',
   price: '', rating: '4.5', reviews: '0', featured: false, active: true, sort: '0',
+  sku: '', description: '', seo_title: '', seo_description: '', seo_keywords: '',
+  image_alt: '', og_title: '', og_description: '', schema_json: '', features: '',
 };
+const SITE = String(process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '');
 const MAX_IMAGES = 8;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_BYTES = 4 * 1024 * 1024; // Vercel refuses request bodies over 4.5 MB
 
 const slugify = (name) => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-+|-+$/g, '');
 const imagesOf = (product) => (Array.isArray(product?.images) ? product.images : []);
+const altsOf = (product) => (product?.image_alts && typeof product.image_alts === 'object' && !Array.isArray(product.image_alts) ? product.image_alts : {});
 const bySort = (a, b) => a.sort - b.sort || a.name.localeCompare(b.name);
 const toForm = (product) => ({
   ...Object.fromEntries(Object.keys(EMPTY).map((key) => [key, product[key] ?? EMPTY[key]])),
   leather_label: product.leather_label || '',
+  sku: product.sku || '',
+  description: product.description || '',
+  seo_title: product.seo_title || '',
+  seo_description: product.seo_description || '',
+  seo_keywords: product.seo_keywords || '',
+  image_alt: product.image_alt || '',
+  og_title: product.og_title || '',
+  og_description: product.og_description || '',
+  schema_json: product.schema_json || '',
+  features: product.features || '',
 });
-const toBody = ({ slug, ...form }) => ({
+const countClass = (value, good) => (value.length > good ? 'admin-seo-count over' : 'admin-seo-count');
+const toBody = ({ slug, ...form }, imageAlts, firstUrl) => ({
   ...form,
   price: Number(form.price),
   rating: Number(form.rating),
   reviews: Number(form.reviews),
   sort: Number(form.sort),
+  image_alts: imageAlts,
+  image_alt: (firstUrl && imageAlts[firstUrl]) || form.image_alt || '',
 });
 
 // Phone photos are often over the upload limit, so large ones are scaled down first.
@@ -59,32 +76,88 @@ async function fitImage(file) {
   return blob;
 }
 
-function Images({ product, api, upload, run, busy, onSaved }) {
-  const images = imagesOf(product);
-  const path = `/api/admin/products/${encodeURIComponent(product.slug)}`;
+function ImageCard({ src, alt, badge, busy, onAlt, onMain, onRemove }) {
+  return (
+    <div className="admin-image">
+      <img src={src} alt={alt || ''} />
+      {badge}
+      <label>
+        Alt text
+        <input value={alt} onChange={(e) => onAlt(e.target.value)} maxLength={120} placeholder="Describe this photo" />
+      </label>
+      <div className="admin-row-actions">
+        {onMain ? <button type="button" className="admin-btn" disabled={busy} onClick={onMain}>Make first</button> : null}
+        <button type="button" className="admin-btn danger" disabled={busy} onClick={onRemove}>Remove</button>
+      </div>
+    </div>
+  );
+}
 
-  const add = (files) => run(async () => {
+function Images({ product, pending, setPending, alts, setAlts, api, upload, run, busy, onSaved }) {
+  const images = imagesOf(product);
+  const path = product ? `/api/admin/products/${encodeURIComponent(product.slug)}` : '';
+  const count = images.length + pending.length;
+
+  const addPending = (files) => {
+    if (count + files.length > MAX_IMAGES) throw new Error(`A product can have up to ${MAX_IMAGES} images.`);
+    const next = files.map((file) => {
+      if (!IMAGE_TYPES.includes(file.type)) throw new Error(`${file.name}: use a JPG, PNG, or WebP image.`);
+      return { id: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`, file, preview: URL.createObjectURL(file), alt: '' };
+    });
+    setPending((old) => [...old, ...next]);
+  };
+  const addSaved = (files) => run(async () => {
     if (images.length + files.length > MAX_IMAGES) throw new Error(`A product can have up to ${MAX_IMAGES} images.`);
     for (const file of files) onSaved((await upload(product.slug, await fitImage(file))).product);
   }, 'Images uploaded.');
   const makeMain = (url) => run(async () => {
     onSaved((await api(path, 'PATCH', { images: [url, ...images.filter((item) => item !== url)] })).product);
   }, 'Store photo changed.');
-  const remove = (url) => window.confirm('Remove this image?') && run(async () => {
+  const removeSaved = (url) => window.confirm('Remove this image?') && run(async () => {
     onSaved((await api(`${path}/images`, 'DELETE', { url })).product);
+    setAlts((old) => {
+      const next = { ...old };
+      delete next[url];
+      return next;
+    });
   }, 'Image removed.');
+  const removePending = (id) => {
+    setPending((old) => {
+      const item = old.find((row) => row.id === id);
+      if (item) URL.revokeObjectURL(item.preview);
+      return old.filter((row) => row.id !== id);
+    });
+  };
+
+  useEffect(() => () => pending.forEach((item) => URL.revokeObjectURL(item.preview)), []);
 
   return (
     <section className="admin-card-box pad admin-images">
       <h2>Images</h2>
-      <p className="admin-muted">JPG, PNG, or WebP, up to {MAX_IMAGES}. The first image is the store photo. Without images the store shows a drawing.</p>
+      <p className="admin-muted">JPG, PNG, or WebP, up to {MAX_IMAGES}. The first image is the store photo. Give every photo its own alt text. Without images the store shows a drawing.</p>
       <div className="admin-image-list">
         {images.map((url, i) => (
-          <div key={url} className="admin-image">
-            <img src={url} alt={`${product.name} ${i + 1}`} />
-            {i ? <button type="button" className="admin-btn" disabled={busy} onClick={() => makeMain(url)}>Make first</button> : <span className="admin-badge">Store photo</span>}
-            <button type="button" className="admin-btn danger" disabled={busy} onClick={() => remove(url)}>Remove</button>
-          </div>
+          <ImageCard
+            key={url}
+            src={url}
+            alt={alts[url] || ''}
+            badge={i ? null : <span className="admin-badge">Store photo</span>}
+            busy={busy}
+            onAlt={(value) => setAlts((old) => ({ ...old, [url]: value }))}
+            onMain={i ? () => makeMain(url) : null}
+            onRemove={() => removeSaved(url)}
+          />
+        ))}
+        {pending.map((item, i) => (
+          <ImageCard
+            key={item.id}
+            src={item.preview}
+            alt={item.alt}
+            badge={!images.length && !i ? <span className="admin-badge">Store photo</span> : <span className="admin-badge">New</span>}
+            busy={busy}
+            onAlt={(value) => setPending((old) => old.map((row) => (row.id === item.id ? { ...row, alt: value } : row)))}
+            onRemove={() => removePending(item.id)}
+          />
         ))}
       </div>
       <label>
@@ -93,10 +166,16 @@ function Images({ product, api, upload, run, busy, onSaved }) {
           type="file"
           accept={IMAGE_TYPES.join(',')}
           multiple
-          disabled={busy || images.length >= MAX_IMAGES}
+          disabled={busy || count >= MAX_IMAGES}
           onChange={(e) => {
-            add([...e.target.files]);
+            const files = [...e.target.files];
             e.target.value = '';
+            try {
+              if (product) addSaved(files);
+              else addPending(files);
+            } catch (error) {
+              window.alert(error.message);
+            }
           }}
         />
       </label>
@@ -105,24 +184,62 @@ function Images({ product, api, upload, run, busy, onSaved }) {
 }
 
 function ProductEditor({ product, close, onSaved, ...page }) {
-  const { api, run, busy } = page;
+  const { api, upload, run, busy } = page;
   const [form, setForm] = useState(product ? toForm(product) : EMPTY);
   const [ownSlug, setOwnSlug] = useState(false);
+  const [pending, setPending] = useState([]);
+  const [alts, setAlts] = useState(() => {
+    const saved = altsOf(product);
+    return Object.fromEntries(imagesOf(product).map((url) => [url, saved[url] || product?.image_alt || '']));
+  });
   const set = (key) => (e) => setForm((old) => ({ ...old, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const slug = product?.slug || (ownSlug ? form.slug : slugify(form.name));
+  const previewTitle = form.seo_title || form.name || 'Product name';
+  const previewDescription = form.seo_description || form.description || 'The meta description appears here. If you leave it empty, the store writes one from the product name, material, and colour.';
+  const previewUrl = `${SITE || ''}/products/${slug || 'product-name'}`;
+  useEffect(() => {
+    const saved = altsOf(product);
+    setAlts((old) => Object.fromEntries(imagesOf(product).map((url) => [url, old[url] ?? saved[url] ?? product?.image_alt ?? ''])));
+  }, [product]);
 
   const save = (e) => {
     e.preventDefault();
     run(async () => {
-      const { product: saved } = product
-        ? await api(`/api/admin/products/${encodeURIComponent(product.slug)}`, 'PATCH', toBody(form))
-        : await api('/api/admin/products', 'POST', { ...toBody(form), slug });
-      onSaved(saved, !product);
-    }, product ? 'Product saved.' : 'Product added. You can add its images now.');
+      if (form.schema_json.trim()) {
+        try {
+          const parsed = JSON.parse(form.schema_json);
+          if (!parsed || typeof parsed !== 'object') throw new Error('bad');
+        } catch {
+          throw new Error('Schema must be valid JSON.');
+        }
+      }
+      if (product) {
+        const { product: saved } = await api(`/api/admin/products/${encodeURIComponent(product.slug)}`, 'PATCH', toBody(form, alts, imagesOf(product)[0]));
+        onSaved(saved, false);
+        return;
+      }
+      const { product: created } = await api('/api/admin/products', 'POST', { ...toBody(form, {}), slug });
+      let saved = created;
+      const nextAlts = {};
+      for (const item of pending) {
+        const uploaded = await upload(created.slug, await fitImage(item.file));
+        saved = uploaded.product;
+        nextAlts[uploaded.url] = item.alt;
+      }
+      if (pending.length) {
+        saved = (await api(`/api/admin/products/${encodeURIComponent(created.slug)}`, 'PATCH', {
+          image_alts: nextAlts,
+          image_alt: pending[0]?.alt || '',
+        })).product;
+      }
+      pending.forEach((item) => URL.revokeObjectURL(item.preview));
+      onSaved(saved, true);
+    }, product ? 'Product saved.' : 'Product added.');
   };
 
   return (
     <>
+      <Images product={product} pending={pending} setPending={setPending} alts={alts} setAlts={setAlts} onSaved={onSaved} {...page} />
       <form className="admin-card-box pad" onSubmit={save}>
         <div className="admin-toolbar">
           <button type="button" className="admin-btn" onClick={close}>← Back</button>
@@ -132,7 +249,7 @@ function ProductEditor({ product, close, onSaved, ...page }) {
         <div className="ef-row">
           <label>Name<input value={form.name} onChange={set('name')} required minLength={2} maxLength={80} /></label>
           <label>
-            Web address (/products/…)
+            Slug (/products/…)
             <input
               value={slug}
               onChange={(e) => { setOwnSlug(true); set('slug')(e); }}
@@ -171,16 +288,84 @@ function ProductEditor({ product, close, onSaved, ...page }) {
           <label>Rating<input type="number" min="0" max="5" step="0.1" value={form.rating} onChange={set('rating')} required /></label>
           <label>Number of ratings<input type="number" min="0" max="100000" value={form.reviews} onChange={set('reviews')} required /></label>
         </div>
+        <label>SKU<input value={form.sku} onChange={set('sku')} maxLength={40} placeholder="Optional product code" /></label>
+        <label>
+          Product description
+          <textarea value={form.description} onChange={set('description')} maxLength={2000} rows={5} placeholder="What the jacket is made of, who it is for, and how it is made. Shown on the product page." />
+        </label>
+        <label>
+          Key features
+          <textarea value={form.features} onChange={set('features')} maxLength={2000} rows={5} placeholder={'One feature per line\nMelton wool body\nCowhide sleeves\nMade to order, sizes XS–6XL'} />
+          <span className="admin-muted">Each line becomes one feature on the product page.</span>
+        </label>
         <div className="admin-checks">
           <label><input type="checkbox" checked={form.active} onChange={set('active')} />Visible in the store</label>
           <label><input type="checkbox" checked={form.featured} onChange={set('featured')} />Featured on the homepage</label>
         </div>
+        <section className="admin-seo">
+          <h2>Search engine listing</h2>
+          <p className="admin-muted">These fields control the Google result, the browser tab, the share card, and the product schema. Leave a field empty to use the product name or description.</p>
+          <div className="admin-seo-preview" aria-label="Search result preview">
+            <small>{previewUrl}</small>
+            <strong>{previewTitle} | ATELIER 7</strong>
+            <p>{previewDescription}</p>
+          </div>
+          <label>
+            Slug
+            <input
+              value={slug}
+              onChange={(e) => { setOwnSlug(true); set('slug')(e); }}
+              required
+              minLength={2}
+              maxLength={80}
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              title="Small letters, numbers, and single dashes"
+              disabled={Boolean(product)}
+            />
+            <span className="admin-muted">This is the product URL. After the product is added, the slug stays fixed.</span>
+          </label>
+          <label>
+            Canonical URL
+            <input value={previewUrl} disabled readOnly />
+          </label>
+          <label>
+            SEO title
+            <input value={form.seo_title} onChange={set('seo_title')} maxLength={70} placeholder={form.name || 'Classic Black Letterman Jacket'} />
+            <span className={countClass(form.seo_title, 60)}>{form.seo_title.length}/70 · about 60 characters shows in Google</span>
+          </label>
+          <label>
+            Meta description
+            <textarea value={form.seo_description} onChange={set('seo_description')} maxLength={180} rows={3} placeholder="Made-to-order black letterman jacket in melton wool and leather. Sizes XS–6XL." />
+            <span className={countClass(form.seo_description, 160)}>{form.seo_description.length}/180 · about 155 characters shows in Google</span>
+          </label>
+          <label>
+            Keywords
+            <input value={form.seo_keywords} onChange={set('seo_keywords')} maxLength={200} placeholder="black letterman jacket, varsity jacket, custom letterman" />
+          </label>
+          <div className="ef-row">
+            <label>
+              Social share title
+              <input value={form.og_title} onChange={set('og_title')} maxLength={70} placeholder={form.seo_title || form.name || 'Same as SEO title'} />
+            </label>
+            <label>
+              Social share description
+              <input value={form.og_description} onChange={set('og_description')} maxLength={200} placeholder={form.seo_description || 'Same as meta description'} />
+            </label>
+          </div>
+        </section>
+        <section className="admin-seo">
+          <h2>Schema</h2>
+          <p className="admin-muted">Paste the product schema JSON here. Leave it empty to keep the store’s default product schema.</p>
+          <label>
+            Schema JSON
+            <textarea className="admin-schema-input" value={form.schema_json} onChange={set('schema_json')} maxLength={8000} rows={10} placeholder='{"@context":"https://schema.org","@type":"Product","name":"Classic Black Letterman"}' />
+          </label>
+        </section>
         <p className="admin-muted">Lower positions come first. The homepage shows the first 8 featured products.</p>
         <div className="admin-row-actions">
           <button className="admin-btn primary" type="submit" disabled={busy}>{product ? 'Save product' : 'Add product'}</button>
         </div>
       </form>
-      {product ? <Images product={product} onSaved={onSaved} {...page} /> : null}
     </>
   );
 }
@@ -218,7 +403,7 @@ export default function AdminProducts(admin) {
   }, `${product.name} deleted.`);
 
   if (open) {
-    return <ProductEditor key={open} {...admin} product={rows.find((row) => row.slug === open)} close={() => setOpen('')} onSaved={onSaved} />;
+    return <ProductEditor key={open} {...admin} product={open === 'new product' ? null : rows.find((row) => row.slug === open)} close={() => setOpen('')} onSaved={onSaved} />;
   }
   const shown = Math.min(page, Math.ceil((visible?.length || 1) / PAGE_SIZE));
   return (
@@ -243,7 +428,7 @@ export default function AdminProducts(admin) {
                 <tr key={product.slug}>
                   <td>
                     <div className="admin-product-cell">
-                      {imagesOf(product)[0] ? <img className="admin-thumb" src={product.images[0]} alt="" loading="lazy" /> : <span className="admin-thumb"><Icon name="products" /></span>}
+                      {imagesOf(product)[0] ? <img className="admin-thumb" src={product.images[0]} alt={altsOf(product)[product.images[0]] || product.image_alt || ''} loading="lazy" /> : <span className="admin-thumb"><Icon name="products" /></span>}
                       <div><strong>{product.name}</strong><small>{product.leather_label} · {product.color_name}</small></div>
                     </div>
                   </td>

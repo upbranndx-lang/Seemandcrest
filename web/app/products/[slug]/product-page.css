@@ -1,0 +1,166 @@
+.pp-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.pp-title-row h1 {
+  margin: 0;
+  font-size: clamp(26px, 3.4vw, 40px);
+  line-height: 1.05;
+}
+.pp-title-row .pp-price {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  white-space: nowrap;
+}
+.pp-features h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.pp-lead {
+  color: #4a453e;
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0 0 14px;
+  white-space: pre-line;
+}
+.pp-color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: 15px;
+}
+.pp-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #141210;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.8);
+}
+.pp-count {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(20, 18, 16, 0.72);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pp-stage { position: relative; }
+
+.home-glass .pp-sizes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.home-glass .pp-sizes button {
+  min-height: 58px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  background: rgba(255, 255, 255, 0.55);
+  color: #141210;
+}
+.home-glass .pp-sizes button b { font-size: 15px; }
+.home-glass .pp-sizes button small {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4a453e;
+}
+.home-glass .pp-sizes button.on {
+  background: #141210;
+  border-color: #141210;
+  color: #fff;
+  box-shadow: 0 0 0 2px #141210;
+}
+.home-glass .pp-sizes button.on small { color: rgba(255, 255, 255, 0.78); }
+
+.pp-find {
+  width: 100%;
+  margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(20, 18, 16, 0.12);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.42);
+  text-align: left;
+  color: #141210;
+}
+.pp-find strong { display: block; font-size: 15px; }
+.pp-find small { display: block; margin-top: 2px; color: #4a453e; font-size: 13px; font-weight: 600; }
+
+.pp-fit { display: none; }
+.pp-fit.is-open { display: block; }
+
+.pp-faq {
+  margin-top: 22px;
+  display: grid;
+  gap: 8px;
+}
+.pp-faq h2 { font-size: 22px; margin-bottom: 4px; }
+.pp-faq details {
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16));
+  padding: 12px 14px;
+}
+.pp-faq summary { font-weight: 700; cursor: pointer; }
+.pp-faq p { margin: 8px 0 0; color: #4a453e; font-size: 14px; }
+.pp-faq a { color: #141210; }
+
+@media (max-width: 900px) {
+  .home-glass .pp-sizes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .pp-page { padding-bottom: 96px; }
+  .pp-bar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, 0.78);
+    color: #141210;
+    border-top: 1px solid rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+  .pp-bar span { display: block; color: #4a453e; font-size: 12px; }
+  .pp-bar .btn.acc { min-width: 148px; flex: none; }
+  body:has(.pp-page) .wa-float { bottom: 84px; }
+}
+
+@media (max-width: 640px) {
+  .pp-title-row { align-items: baseline; order: 1; }
+  .pp-kicker { order: 2; }
+  .pp-rating { order: 3; }
+  .pp-lead { order: 4; }
+  .pp-color { order: 5; }
+  .pp-sizeblock { order: 6; }
+  .pp-bullets, .pp-features { order: 7; }
+  .pp-fit { order: 8; }
+  .pp-checkout { order: 9; }
+  .pp-info .pp-order { order: 10; }
+  .pp-trust { order: 11; }
+  .pp-custom { order: 12; }
+  .pp-faq { order: 13; }
+  .home-glass .pp-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-glass .pp-sizes button { min-height: 62px; }
+  .pp-info .pp-cart-actions { display: none; }
+}

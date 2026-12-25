@@ -68,7 +68,7 @@ export default function Products() {
                   aria-label={`View ${p.name}`}
                 >
                   {photo ? (
-                    <img className="product-photo" src={photo} alt="" />
+                    <img className="product-photo" src={photo} alt={p.image_alts?.[photo] || p.image_alt || p.name} />
                   ) : (
                     <>
                       <div

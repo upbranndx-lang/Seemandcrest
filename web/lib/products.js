@@ -6,13 +6,34 @@ export function productImages(live) {
   return Array.isArray(live?.images) ? live.images.filter((url) => typeof url === 'string' && url) : [];
 }
 
-function photoViews(images, name) {
+function photoViews(images, name, alt, alts) {
+  const fallback = alt || name;
   return images.map((src, i) => ({
     id: `photo-${i}`,
     label: i === 0 ? 'Photo' : `Photo ${i + 1}`,
     src,
-    alt: name,
+    alt: String(alts?.[src] || '').trim() || (i === 0 ? fallback : `${fallback} ${i + 1}`),
   }));
+}
+
+function seoFromLive(live) {
+  return {
+    sku: live?.sku || '',
+    description: live?.description || '',
+    seoTitle: live?.seo_title || '',
+    seoDescription: live?.seo_description || '',
+    seoKeywords: live?.seo_keywords || '',
+    imageAlt: live?.image_alt || '',
+    imageAlts: live?.image_alts && typeof live.image_alts === 'object' && !Array.isArray(live.image_alts) ? live.image_alts : {},
+    ogTitle: live?.og_title || '',
+    ogDescription: live?.og_description || '',
+    schemaJson: live?.schema_json || '',
+    features: featureList(live?.features),
+  };
+}
+
+export function featureList(value) {
+  return String(value || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 20);
 }
 
 export function catalogCard(live, local) {
@@ -28,6 +49,8 @@ export function catalogCard(live, local) {
     leather: live.leather || local?.leather,
     color: local?.color || COL[live.color_name] || '#14110f',
     images: productImages(live),
+    image_alt: live.image_alt || '',
+    image_alts: live.image_alts && typeof live.image_alts === 'object' && !Array.isArray(live.image_alts) ? live.image_alts : {},
   };
 }
 
@@ -53,18 +76,20 @@ export function productFromLive(live) {
     reviews: live.reviews ?? 0,
     material: card.mat,
     colorName: card.colorName,
+    color: card.color,
     categoryName: category.name,
     categoryHref: href,
     parent: category.parent || null,
     designHref: category.design || (String(category.slug).startsWith('varsity') ? '/design-your-own/varsity-jackets' : null),
-    bullets: [
+    bullets: featureList(live.features).length ? featureList(live.features) : [
       card.mat,
       `${card.colorName} colourway`,
       'Made to order, sizes XS–6XL',
     ],
     views: productImages(live).length
-      ? photoViews(productImages(live), live.name)
+      ? photoViews(productImages(live), live.name, live.image_alt, live.image_alts)
       : [{ id: 'front', label: 'Front', svg: category.render(card) }],
+    ...seoFromLive(live),
   };
 }
 
@@ -99,13 +124,15 @@ export function applyLiveProduct(product, live) {
     reviews: live.reviews ?? product.reviews,
     material,
     colorName,
-    bullets: [
+    color: product.color || COL[colorName] || '#14110f',
+    bullets: featureList(live.features).length ? featureList(live.features) : [
       material,
       `${colorName} colourway`,
       'Made to order, sizes XS–6XL',
     ],
     images: productImages(live),
-    views: productImages(live).length ? photoViews(productImages(live), live.name || product.name) : product.views,
+    views: productImages(live).length ? photoViews(productImages(live), live.name || product.name, live.image_alt, live.image_alts) : product.views,
+    ...seoFromLive(live),
   };
 }
 
@@ -122,6 +149,7 @@ export function findProduct(slug) {
         reviews: product.reviews,
         material: product.mat,
         colorName: product.colorName,
+        color: product.color,
         categoryName: category.name,
         categoryHref: `/${category.slug}`,
         parent: category.parent || null,
@@ -149,6 +177,7 @@ export function findProduct(slug) {
     reviews: 100,
     material: seed.leather_label,
     colorName: seed.color_name,
+    color: COL[seed.color_name] || '#14110f',
     categoryName: 'Varsity Jackets',
     categoryHref: '/varsity-jackets',
     parent: null,

@@ -100,7 +100,7 @@ export default function CategoryGrid({ slug }) {
             >
               <span className="cg-tag">{p.mat}</span>
               {p.images?.[0] ? (
-                <img className="product-photo" src={p.images[0]} alt="" />
+                <img className="product-photo" src={p.images[0]} alt={p.image_alts?.[p.images[0]] || p.image_alt || p.name} />
               ) : (
                 <div className="pv" dangerouslySetInnerHTML={{ __html: cat.render(p) }} />
               )}

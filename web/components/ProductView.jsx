@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { SIZES } from '../lib/categories';
+import { SIZE_CHART } from '../lib/support';
 import { recommendSize, toCm, toKg } from '../lib/size-from-body';
 import { postOrder } from '../lib/api';
 import { prefillCustomer, watchSession } from '../lib/account';
@@ -10,6 +11,7 @@ const MAIL = 'hello@atelier7.com';
 const WA = process.env.NEXT_PUBLIC_WHATSAPP || '';
 const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
 const RX = { email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/, phone: /^\+?[\d\s()-]{7,20}$/ };
+const SIZE_FIT = Object.fromEntries(SIZE_CHART.map((row) => [row[0], row]));
 
 function Stars({ value }) {
   return (
@@ -34,6 +36,7 @@ export default function ProductView({ product }) {
   const [err, setErr] = useState('');
   const [placed, setPlaced] = useState(null);
   const [cartNote, setCartNote] = useState('');
+  const [fitOpen, setFitOpen] = useState(false);
   const [customer, setCustomer] = useState({
     name: '', phone: '', email: '', country: '', city: '', address: '',
   });
@@ -150,10 +153,13 @@ export default function ProductView({ product }) {
         <div className="pp-gallery">
           <div className="pp-stage">
             {current.src ? (
-              <img src={current.src} alt={current.alt || product.name} />
+              <img src={current.src} alt={current.alt || `${product.name} in ${product.colorName}`} />
             ) : (
               <div dangerouslySetInnerHTML={{ __html: current.svg }} />
             )}
+            {product.views.length > 1 ? (
+              <p className="pp-count">{view + 1} / {product.views.length}</p>
+            ) : null}
           </div>
           {product.views.length > 1 ? (
             <div className="pp-thumbs" role="group" aria-label="Product views">
@@ -178,45 +184,82 @@ export default function ProductView({ product }) {
         </div>
 
         <div className="pp-info">
-          <p className="pp-kicker">{product.material} · {product.colorName}</p>
-          <h1>{product.name}</h1>
+          <div className="pp-title-row">
+            <h1>{product.name}</h1>
+            <p className="pp-price">${product.price}</p>
+          </div>
+          <p className="pp-kicker">{product.material} · Made to order{product.sku ? ` · SKU ${product.sku}` : ''}</p>
           <p className="pp-rating">
             <Stars value={product.rating} />
             <span>{product.rating.toFixed(1)} ({product.reviews} reviews)</span>
           </p>
-          <p className="pp-price">${product.price}</p>
+          <p className="pp-lead">
+            {product.description || `${product.name} is cut to order in ${product.material}, colour ${product.colorName}. Choose a size from XS to 6XL. Production usually takes 10–12 days after you approve the proof.`}
+          </p>
+          <div className="pp-color">
+            <span>Color: <strong>{product.colorName}</strong></span>
+            <span className="pp-swatch" style={{ background: product.color || '#14110f' }} aria-hidden="true" />
+          </div>
           <div className="pp-sizeblock">
             <div className="pp-size-head">
-              <span>Size</span>
+              <span>{size ? `Size: ${size}` : 'Size'}</span>
               <a href="/size-guide">Size guide</a>
             </div>
             <div className="pp-sizes" role="group" aria-label="Choose a size">
-              {SIZES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={s === size ? 'on' : undefined}
-                  aria-pressed={s === size}
-                  onClick={() => setSize(s)}
-                >
-                  {s}
-                </button>
-              ))}
+              {SIZES.map((s) => {
+                const fit = SIZE_FIT[s];
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    className={s === size ? 'on' : undefined}
+                    aria-pressed={s === size}
+                    aria-label={fit ? `Size ${s}, chest up to ${fit[1]} inches` : `Size ${s}`}
+                    onClick={() => setSize(s)}
+                  >
+                    <b>{s}</b>
+                    {fit ? <small>Chest {fit[1]}"</small> : null}
+                  </button>
+                );
+              })}
             </div>
-            {!size ? <p id="pp-size-error" className="pp-hint" tabIndex={-1}>Choose a size, or use height and weight below.</p> : null}
+            {!size ? <p id="pp-size-error" className="pp-hint" tabIndex={-1}>Choose a size. Each box shows the chest it fits.</p> : (
+              <p className="pp-hint">Size {size} fits a chest up to {SIZE_FIT[size]?.[1]} inches. Between sizes, choose the larger one.</p>
+            )}
+            <button
+              type="button"
+              className="pp-find"
+              aria-expanded={fitOpen}
+              onClick={() => setFitOpen((open) => !open)}
+            >
+              <span>
+                <strong>Find your size</strong>
+                <small>Height and weight estimate, or open the size guide</small>
+              </span>
+              <span aria-hidden="true">{fitOpen ? '–' : '+'}</span>
+            </button>
             <div className="pp-cart-actions">
-              <button type="button" className="btn" onClick={addToCart} disabled={!size}>Add to cart</button>
+              <button type="button" className="btn acc" onClick={addToCart} disabled={!size}>Add to cart</button>
               <a className="btn" href="/cart">View cart</a>
             </div>
             {cartNote ? <p className="pp-order-ok" role="status">{cartNote} <a href="/cart">Open cart</a></p> : null}
             <p className="pp-hint">No account needed to add to cart or place an order.</p>
           </div>
 
-          <ul className="pp-bullets">
-            {product.bullets.map((item) => <li key={item}>{item}</li>)}
-          </ul>
+          {product.features?.length ? (
+            <div className="pp-features">
+              <h2>Key features</h2>
+              <ul className="pp-bullets">
+                {product.features.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
+          ) : (
+            <ul className="pp-bullets">
+              {product.bullets.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          )}
 
-          <form className="pp-fit" onSubmit={(e) => e.preventDefault()}>
+          <form className={'pp-fit' + (fitOpen ? ' is-open' : '')} id="pp-fit" onSubmit={(e) => e.preventDefault()}>
             <h2>Find your size</h2>
             <p>Enter height and weight for an estimated jacket size. A chest measurement on the size guide is more accurate.</p>
             <div className="pp-fit-fields">
@@ -373,6 +416,22 @@ export default function ProductView({ product }) {
             )}
             <a className="pp-bulk" href="/bulk-orders">Ordering in bulk? Request a quote</a>
           </div>
+
+          <section className="pp-faq" aria-labelledby="pp-faq-heading">
+            <h2 id="pp-faq-heading">Questions about this jacket</h2>
+            <details>
+              <summary>How do I choose a size?</summary>
+              <p>Each size shows the chest it fits. Open the <a href="/size-guide">size guide</a> for chest, shoulder, sleeve, and length, or use Find your size for a height and weight estimate.</p>
+            </details>
+            <details>
+              <summary>How long does production take?</summary>
+              <p>This jacket is made to order. Production usually takes 10–12 days after you approve the proof, then shipping takes 3–10 business days.</p>
+            </details>
+            <details>
+              <summary>Can I customize this jacket?</summary>
+              <p>Yes. Add a name, patches, or a team logo. There is no minimum order.</p>
+            </details>
+          </section>
         </div>
       </div>
 
@@ -381,10 +440,7 @@ export default function ProductView({ product }) {
           <strong>${product.price}</strong>
           <span>{size ? `Size ${size}` : 'Choose a size'}</span>
         </div>
-        <button type="button" className="btn" onClick={addToCart} disabled={!size}>Add to cart</button>
-        <button type="button" className="btn acc" onClick={formReady ? placeOrder : focusCheckout} disabled={!size || busy}>
-          {busy ? 'Placing…' : 'Place order'}
-        </button>
+        <button type="button" className="btn acc" onClick={addToCart} disabled={!size}>Add to cart</button>
       </div>
     </div>
   );
