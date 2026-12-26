@@ -1,104 +1,109 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { IconButton, ListFoot, PAGE_SIZE } from './admin-ui';
+import { IconButton, ListFoot, PAGE_SIZE, when } from './admin-ui';
+import { getAccessToken } from '../lib/account';
+import { API_URL } from '../lib/config';
+import ReviewPhoto from './ReviewPhoto';
 
-const EMPTY = { name: '', country: '', rating: '5', quote: '', sort: '0', active: true };
-const bySort = (a, b) => a.sort - b.sort || a.id - b.id;
+const statusOf = (row) => row.active ? 'Approved'
+  : row.moderated_at || !row.email || !row.product_slug ? 'Hidden' : 'Pending';
+
+function PrivatePhoto({ row }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    let url;
+    async function load() {
+      const token = await getAccessToken();
+      const response = await fetch(`${API_URL}/api/admin/reviews/${row.id}/photo`, {
+        headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setSrc(url);
+    }
+    load().catch(() => { if (!controller.signal.aborted) setSrc(null); });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [row.id]);
+  if (!src) return <small>{src === null ? 'Photo unavailable' : 'Loading photo…'}</small>;
+  return <ReviewPhoto name={row.name} src={src} />;
+}
 
 export default function AdminReviews({ api, run, busy, reloads, changed }) {
   const [rows, setRows] = useState(null);
   const [page, setPage] = useState(1);
-  const [form, setForm] = useState(null); // null: closed; form.id: editing that review
-  const set = (key) => (e) => setForm((old) => ({ ...old, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const [filter, setFilter] = useState('All');
 
   useEffect(() => {
     run(async () => setRows((await api('/api/admin/reviews')).reviews));
   }, [reloads]);
 
-  const put = (review) => setRows((old) => [...old.filter((row) => row.id !== review.id), review].sort(bySort));
-
-  async function save(e) {
-    e.preventDefault();
-    const body = { name: form.name, country: form.country, rating: Number(form.rating), quote: form.quote, sort: Number(form.sort), active: form.active };
-    const ok = await run(async () => {
-      const { review } = await api(form.id ? `/api/admin/reviews/${form.id}` : '/api/admin/reviews', form.id ? 'PATCH' : 'POST', body);
-      put(review);
-      changed();
-    }, form.id ? 'Review saved.' : 'Review added.');
-    if (ok) setForm(null);
-  }
-
-  const toggle = (row) => run(async () => {
-    put((await api(`/api/admin/reviews/${row.id}`, 'PATCH', { active: !row.active })).review);
-  }, row.active ? 'Review hidden from the store.' : 'Review is visible in the store.');
+  const moderate = (row, active) => run(async () => {
+    const { review } = await api(`/api/admin/reviews/${row.id}`, 'PATCH', { active });
+    setRows((old) => old.map((item) => (item.id === review.id ? review : item)));
+    changed();
+  }, active ? 'Review approved and published.' : 'Review hidden from the store.');
 
   const remove = (row) => window.confirm(`Delete the review by ${row.name}? This cannot be undone.`) && run(async () => {
     await api(`/api/admin/reviews/${row.id}`, 'DELETE');
     setRows((old) => old.filter((item) => item.id !== row.id));
-    if (form?.id === row.id) setForm(null);
     changed();
   }, 'Review deleted.');
 
-  const shown = Math.min(page, Math.ceil((rows?.length || 1) / PAGE_SIZE));
+  const pending = rows?.filter((row) => statusOf(row) === 'Pending').length || 0;
+  const listed = rows?.filter((row) => filter === 'All' || statusOf(row) === filter)
+    .sort((a, b) => Number(statusOf(b) === 'Pending') - Number(statusOf(a) === 'Pending'));
+  const shown = Math.min(page, Math.ceil((listed?.length || 1) / PAGE_SIZE));
   return (
-    <>
-      {form ? (
-        <form className="admin-card-box pad" onSubmit={save}>
-          <h2>{form.id ? 'Edit review' : 'Add review'}</h2>
-          <div className="ef-row">
-            <label>Customer name<input value={form.name} onChange={set('name')} required minLength={2} maxLength={60} /></label>
-            <label>Country<input value={form.country} onChange={set('country')} maxLength={60} /></label>
-          </div>
-          <div className="ef-row">
-            <label>
-              Rating
-              <select value={form.rating} onChange={set('rating')}>
-                {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} {n === 1 ? 'star' : 'stars'}</option>)}
-              </select>
-            </label>
-            <label>Position<input type="number" min="0" max="10000" value={form.sort} onChange={set('sort')} required /></label>
-          </div>
-          <label>Review<textarea rows={4} value={form.quote} onChange={set('quote')} required minLength={5} maxLength={600} /></label>
-          <div className="admin-checks"><label><input type="checkbox" checked={form.active} onChange={set('active')} />Visible in the store</label></div>
-          <p className="admin-muted">Lower positions come first. The homepage shows the first 3 visible reviews.</p>
-          <div className="admin-row-actions">
-            <button className="admin-btn primary" type="submit" disabled={busy}>Save review</button>
-            <button className="admin-btn" type="button" onClick={() => setForm(null)}>Cancel</button>
-          </div>
-        </form>
-      ) : null}
-      <section className="admin-card-box">
-        <div className="admin-card-head">
-          <h2>All reviews</h2>
-          <button type="button" className="admin-btn primary" onClick={() => setForm(EMPTY)} disabled={!rows}>+ Add review</button>
+    <section className="admin-card-box">
+      <div className="admin-card-head">
+        <div>
+          <h2>Customer reviews {pending > 0 && <span className="admin-badge new">{pending} pending</span>}</h2>
+          <p className="admin-muted">Check the review and photo before publishing. Email stays private.</p>
         </div>
-        {rows?.length ? (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead><tr><th>Customer</th><th>Rating</th><th>Review</th><th>Position</th><th>Status</th><th>Action</th></tr></thead>
-              <tbody>
-                {rows.slice((shown - 1) * PAGE_SIZE, shown * PAGE_SIZE).map((row) => (
-                  <tr key={row.id}>
-                    <td><strong>{row.name}</strong><small>{row.country}</small></td>
-                    <td><span className="admin-stars" role="img" aria-label={`${row.rating} out of 5 stars`}>{'★'.repeat(row.rating)}</span></td>
-                    <td className="wide">{row.quote}</td>
-                    <td>{row.sort}</td>
-                    <td><span className={`admin-badge ${row.active ? 'visible' : 'hidden'}`}>{row.active ? 'Visible' : 'Hidden'}</span></td>
-                    <td>
-                      <div className="admin-row-actions">
-                        <IconButton icon="edit" label={`Edit review by ${row.name}`} disabled={busy} onClick={() => { setForm({ ...row, rating: String(row.rating), sort: String(row.sort) }); window.scrollTo(0, 0); }} />
-                        <IconButton icon={row.active ? 'hide' : 'view'} label={`${row.active ? 'Hide' : 'Show'} review by ${row.name}`} disabled={busy} onClick={() => toggle(row)} />
-                        <IconButton icon="remove" danger label={`Delete review by ${row.name}`} disabled={busy} onClick={() => remove(row)} />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-        <ListFoot rows={rows} total={rows?.length} page={shown} setPage={setPage} busy={busy} empty="No reviews yet." />
-      </section>
-    </>
+        <div className="admin-tools">
+          <select aria-label="Review status" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }}>
+            {['All', 'Pending', 'Approved', 'Hidden'].map((status) => <option key={status}>{status}</option>)}
+          </select>
+        </div>
+      </div>
+      {listed?.slice((shown - 1) * PAGE_SIZE, shown * PAGE_SIZE).map((row) => {
+        const status = statusOf(row);
+        return (
+          <article key={row.id} className="admin-review">
+            <div>
+              <strong>{row.name}</strong>
+              <small>{row.email}</small>
+              <small>{[row.country, when(row.created_at)].filter(Boolean).join(' · ')}</small>
+            </div>
+            <div>
+              <strong>{row.product_name || row.product_slug || 'Older store review'}</strong>
+              <span className="admin-stars" role="img" aria-label={`${row.rating} out of 5 stars`}>{'★'.repeat(row.rating)}</span>
+              <p>{row.quote}</p>
+              {row.image_path && <PrivatePhoto row={row} />}
+            </div>
+            <div>
+              <span className={`admin-badge ${row.active ? 'visible' : status === 'Pending' ? 'new' : ''}`}>{status}</span>
+              <div className="admin-row-actions">
+                {row.product_slug && !row.active && (
+                  <button type="button" className="admin-btn primary" disabled={busy} onClick={() => moderate(row, true)}>Approve</button>
+                )}
+                {status !== 'Hidden' && (
+                  <button type="button" className="admin-btn" disabled={busy} onClick={() => moderate(row, false)}>Hide</button>
+                )}
+                <IconButton icon="remove" danger label={`Delete review by ${row.name}`} disabled={busy} onClick={() => remove(row)} />
+              </div>
+            </div>
+          </article>
+        );
+      })}
+      <ListFoot rows={listed} total={listed?.length} page={shown} setPage={setPage} busy={busy}
+        empty={filter === 'All' ? 'No customer reviews yet.' : `No ${filter.toLowerCase()} reviews.`} />
+    </section>
   );
 }

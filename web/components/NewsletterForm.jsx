@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { CONTACT_EMAIL } from '../lib/config';
 
 export default function NewsletterForm() {
   const [email, setEmail] = useState('');
@@ -9,7 +10,7 @@ export default function NewsletterForm() {
   async function onSubmit(e) {
     e.preventDefault();
     const value = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+    if (value.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
       setStatus('error');
       setMessage('Enter a valid email address.');
       return;
@@ -22,14 +23,13 @@ export default function NewsletterForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: value }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Could not save your email');
+      if (!res.ok || !(await res.json()).ok) throw new Error('Subscription failed');
       setStatus('done');
       setMessage('Your email is saved. We will send the first-order offer.');
       setEmail('');
-    } catch (err) {
+    } catch {
       setStatus('error');
-      setMessage(err.message || 'Could not save your email. Write to hello@atelier7.com and we will send the offer.');
+      setMessage(`Couldn’t subscribe. Try again or email ${CONTACT_EMAIL}.`);
     }
   }
 
@@ -44,7 +44,14 @@ export default function NewsletterForm() {
         inputMode="email"
         placeholder="Email address"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          if (status === 'error') {
+            setStatus('idle');
+            setMessage('');
+          }
+        }}
+        aria-describedby={message ? 'newsletter-message' : undefined}
         disabled={status === 'sending' || status === 'done'}
         required
       />
@@ -52,7 +59,7 @@ export default function NewsletterForm() {
         {status === 'sending' ? 'Saving…' : 'Get the offer'}
       </button>
       {message ? (
-        <p className={'ft-news-msg' + (status === 'error' ? ' is-error' : '')} role={status === 'error' ? 'alert' : 'status'}>
+        <p id="newsletter-message" className={'ft-news-msg' + (status === 'error' ? ' is-error' : '')} role={status === 'error' ? 'alert' : 'status'}>
           {message}
         </p>
       ) : null}

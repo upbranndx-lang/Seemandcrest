@@ -1,7 +1,6 @@
 import AnnounceBar from '../components/AnnounceBar';
 import Nav from '../components/Nav';
 import Hero from '../components/Hero';
-import TrustStrip from '../components/TrustStrip';
 import BrandStrip from '../components/BrandStrip';
 import Products from '../components/Products';
 import Trust from '../components/Trust';
@@ -40,7 +39,6 @@ export default function Home() {
       <Nav />
       <main>
         <Hero />
-        <TrustStrip />
         <BrandStrip />
         <Trust />
         <Products />

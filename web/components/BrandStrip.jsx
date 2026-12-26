@@ -9,18 +9,33 @@ const BRANDS = [
   { name: 'Iron Twill', src: '/images/brands/iron-twill.png' },
 ];
 
+function LogoRow({ hidden }) {
+  return (
+    <ul className="brand-slider-row" aria-hidden={hidden || undefined}>
+      {BRANDS.map((brand) => (
+        <li key={`${hidden ? 'loop-' : ''}${brand.src}`}>
+          <span className="brand-chip glass">
+            <img src={brand.src} alt={hidden ? '' : brand.name} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function BrandStrip() {
   return (
     <section className="brand-strip rv" aria-labelledby="brand-strip-heading">
-      <div className="wrap">
+      <div className="wrap brand-strip-head">
+        <span className="kicker">Made for groups</span>
         <h2 id="brand-strip-heading">Schools, teams, and local brands</h2>
-        <ul className="brand-strip-row">
-          {BRANDS.map((brand) => (
-            <li key={brand.src}>
-              <img src={brand.src} alt={brand.name} />
-            </li>
-          ))}
-        </ul>
+        <p>Clubs, campuses, and small labels use the same made-to-order jackets, with names, numbers, and colors set for the group.</p>
+      </div>
+      <div className="brand-slider" aria-label="Brand logos">
+        <div className="brand-slider-track">
+          <LogoRow />
+          <LogoRow hidden />
+        </div>
       </div>
     </section>
   );

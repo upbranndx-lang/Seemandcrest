@@ -4,7 +4,6 @@ import { COL, DEF, jsvg } from '../lib/jacket';
 import { fetchProducts } from '../lib/api';
 import { SEED } from '../lib/seed';
 import { CATEGORIES } from '../lib/categories';
-import { HERO, formatCount } from '../lib/hero-config';
 import { productHref } from '../lib/products';
 
 const SLUGS = ['varsity-jackets', 'bomber-jackets', 'denim-jackets', 'puffer-jackets'];
@@ -28,10 +27,10 @@ const CATEGORY_LINKS = SLUGS.map((slug) => {
   };
 });
 
-function Stars() {
+function Stars({ value }) {
   return (
     <span className="cg-stars" aria-hidden="true">
-      <span style={{ width: `${(HERO.rating / 5) * 100}%` }} />
+      <span style={{ width: `${((Number(value) || 0) / 5) * 100}%` }} />
     </span>
   );
 }
@@ -85,9 +84,15 @@ export default function Products() {
                 </a>
                 <h3 className="product-name"><a href={productHref(p.slug)}>{p.name}</a></h3>
                 <p className="product-meta">{p.leather_label} · {p.color_name}</p>
-                <p className="product-rating" aria-label={`${HERO.rating} out of 5 stars from ${formatCount(HERO.reviewCount)} reviews`}>
-                  <Stars />
-                  <span>{HERO.rating} ({formatCount(HERO.reviewCount)})</span>
+                <p className="product-rating" aria-label={p.reviews ? `${Number(p.rating).toFixed(1)} out of 5 stars from ${p.reviews} reviews` : 'No reviews yet'}>
+                  {p.reviews ? (
+                    <>
+                      <Stars value={p.rating} />
+                      <span>{Number(p.rating).toFixed(1)} ({p.reviews})</span>
+                    </>
+                  ) : (
+                    <span>No reviews yet</span>
+                  )}
                 </p>
                 <p className="product-price">From ${p.price}</p>
                 <a className="product-cta" href={productHref(p.slug)}>

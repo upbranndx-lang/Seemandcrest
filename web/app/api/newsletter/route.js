@@ -1,4 +1,4 @@
-import { API_URL as API } from '../../../lib/config';
+import { API_URL as API, CONTACT_EMAIL } from '../../../lib/config';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,14 +24,14 @@ export async function POST(request) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       return Response.json(
-        { error: data.error || 'Could not save your email. Write to hello@atelier7.com and we will send the offer.' },
+        { error: data.error || `Could not save your email. Write to ${CONTACT_EMAIL} and we will send the offer.` },
         { status: res.status === 400 ? 400 : 503 },
       );
     }
     return Response.json({ ok: true });
   } catch {
     return Response.json(
-      { error: 'Could not save your email. Write to hello@atelier7.com and we will send the offer.' },
+      { error: `Could not save your email. Write to ${CONTACT_EMAIL} and we will send the offer.` },
       { status: 503 },
     );
   }

@@ -251,23 +251,26 @@ create table if not exists reviews (
   rating int not null check (rating between 1 and 5),
   quote text not null,
   sort int not null default 0,
-  active boolean not null default true,
+  active boolean not null default false,
+  product_slug text,
+  product_name text not null default '',
   created_at timestamptz default now()
 );
 
 alter table reviews enable row level security;
 drop policy if exists "public read active reviews" on reviews;
-create policy "public read active reviews" on reviews for select using (active);
+revoke all on table reviews from anon, authenticated;
+alter table reviews add column if not exists product_slug text;
+alter table reviews add column if not exists product_name text not null default '';
+alter table reviews add column if not exists email text;
+alter table reviews add column if not exists image_path text;
+alter table reviews add column if not exists moderated_at timestamptz;
+alter table reviews alter column active set default false;
 create index if not exists reviews_sort_idx on reviews (sort, id);
+create index if not exists reviews_product_idx on reviews (product_slug, active, created_at desc);
+update reviews set active = false where product_slug is null or btrim(product_slug) = '';
 
-insert into reviews (slug, name, initials, country, rating, quote, sort, active) values
-('ayesha-k', 'Ayesha K.', 'AK', 'Pakistan', 5, 'The design lab made the colors easy to set, and the total stayed clear before I ordered.', 1, true),
-('daniel-r', 'Daniel R.', 'DR', 'United States', 5, 'I ordered one letterman for myself. No minimum, and a proof before they cut.', 2, true),
-('hina-m', 'Hina M.', 'HM', 'United Arab Emirates', 5, 'Chenille letters and the name on the chest came out clean.', 3, true),
-('omar-s', 'Omar S.', 'OS', 'Canada', 5, 'We ordered a matching set for the team, with names and numbers on each jacket.', 4, true),
-('sara-l', 'Sara L.', 'SL', 'United Kingdom', 4, 'The size guide helped. The jacket fit the way the chart said.', 5, true),
-('bilal-a', 'Bilal A.', 'BA', 'Pakistan', 5, 'I wanted vegan sleeves, and the finished jacket matched the preview I approved.', 6, true),
-('noor-f', 'Noor F.', 'NF', 'Saudi Arabia', 5, 'They stitched the sleeve design I approved, and the letters sit straight.', 7, true),
-('james-p', 'James P.', 'JP', 'Australia', 4, 'Production took the time they stated, and the jacket arrived packed well.', 8, true),
-('maya-t', 'Maya T.', 'MT', 'Germany', 5, 'I came back for a second jacket. Same builder, same clear price.', 9, true)
-on conflict (slug) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('review-photos', 'review-photos', false, 3145728, array['image/webp'])
+on conflict (id) do update set public = false,
+  file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;

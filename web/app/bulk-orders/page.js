@@ -1,6 +1,12 @@
-import ContentPage, { Section, pageMetadata } from '../../components/ContentPage';
+import Nav from '../../components/Nav';
+import Footer from '../../components/Footer';
+import Reveal from '../../components/Reveal';
 import EnquiryForm from '../../components/EnquiryForm';
+import { pageMetadata } from '../../components/ContentPage';
 import { BULK_TIERS } from '../../lib/support';
+import { CONTACT_EMAIL } from '../../lib/config';
+import { SITE } from '../../lib/seo';
+import './bulk-orders.css';
 
 const PATH = '/bulk-orders';
 export const metadata = pageMetadata(
@@ -10,10 +16,35 @@ export const metadata = pageMetadata(
   ['bulk varsity jackets', 'team letterman jackets', 'wholesale custom jackets', 'private label jackets'],
 );
 
+const FACTS = [
+  ['10+', 'Jackets to start a bulk order'],
+  ['Free', 'Design proof before production'],
+  ['Names', 'And numbers on each jacket'],
+  ['3–5 wks', 'Bulk production time'],
+];
+
 const SEGMENTS = [
-  ['Schools & Teams', 'Letterman jackets for graduating classes, sports teams, bands and clubs — each with its own name and number.', ['Individual names & numbers at no extra setup', 'School crest digitized once, reused every year', 'Size kits available for fitting days']],
-  ['Corporate', 'Branded jackets for staff, events and client gifts in your brand colours.', ['Logo embroidery or chenille', 'Mixed styles in one order', 'Gift-ready packaging on request']],
-  ['Private Label', 'Your brand, made by our workshop — from sample to production run.', ['Custom woven labels & hang tags', 'Sampling before production', 'Repeatable specs for re-orders']],
+  {
+    title: 'Schools & Teams',
+    text: 'Letterman jackets for graduating classes, sports teams, bands and clubs — each with its own name and number.',
+    image: '/images/bulk-school-team.webp',
+    alt: 'Three teammates standing together in matching green varsity jackets with numbers on the back',
+    points: ['Individual names and numbers', 'School crest digitized once, reused every year', 'Size kits for fitting days'],
+  },
+  {
+    title: 'Corporate',
+    text: 'Branded jackets for staff, events and client gifts in your brand colours.',
+    image: '/images/bulk-company-crew.webp',
+    alt: 'Three colleagues standing together in matching navy bomber jackets',
+    points: ['Logo embroidery or chenille', 'Mixed styles in one order', 'Gift-ready packaging on request'],
+  },
+  {
+    title: 'Private Label',
+    text: 'Your brand, made by our workshop — from sample to production run.',
+    image: '/images/bulk-private-crew.webp',
+    alt: 'A group standing together in matching burgundy varsity jackets',
+    points: ['Custom woven labels and hang tags', 'Sampling before production', 'Repeatable specs for re-orders'],
+  },
 ];
 
 const PROCESS = [
@@ -25,60 +56,184 @@ const PROCESS = [
 ];
 
 export default function BulkOrdersPage() {
+  const crumbs = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: SITE },
+      { '@type': 'ListItem', position: 2, name: 'Bulk & Team Orders', item: `${SITE}${PATH}` },
+    ],
+  };
+
   return (
-    <ContentPage
-      path={PATH}
-      title="Bulk & Team Orders"
-      intro="Jackets for a whole school, team or company, made to one standard with individual names and numbers. Volume pricing starts at 10 jackets, and the design proof is always free."
-      actions={<><a href="#quote">Get a quote →</a><a href="#pricing">Volume pricing →</a><a href="#process">How it works →</a></>}
-    >
-      <Section id="who" title="Who we make for">
-        <div className="cp-cards cp-cards-3">
-          {SEGMENTS.map(([t, d, list]) => (
-            <div key={t}>
-              <h3>{t}</h3>
-              <p>{d}</p>
-              <ul className="cp-ticks">{list.map((l) => <li key={l}>{l}</li>)}</ul>
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs) }} />
+      <Nav current={PATH} />
+      <main id="top" className="bulk">
+        <section className="bulk-hero">
+          <div className="wrap">
+            <div className="bulk-hero-copy">
+              <nav className="crumbs" aria-label="Breadcrumb">
+                <ol>
+                  <li><a href="/">Home</a></li>
+                  <li aria-current="page">Bulk & Team Orders</li>
+                </ol>
+              </nav>
+              <span className="kicker">Schools, teams and companies</span>
+              <h1>Jackets for the whole group</h1>
+              <p>One shared design, made to the same standard, with a name or number on each jacket. Bulk orders start at 10 jackets, and the design proof is free.</p>
+              <div className="bulk-hero-actions">
+                <a className="btn acc" href="#quote">Get a quote</a>
+                <a className="btn" href="#pricing">Volume pricing</a>
+                <a className="btn" href="#process">How it works</a>
+              </div>
             </div>
-          ))}
-        </div>
-      </Section>
+            <figure className="bulk-hero-photo">
+              <img
+                src="/images/bulk-varsity-team.webp"
+                alt="A group of students standing together on stone steps in matching green varsity jackets"
+                width="1280"
+                height="720"
+              />
+              <figcaption>One design. A jacket for every person in the group.</figcaption>
+            </figure>
+          </div>
+        </section>
 
-      <Section id="pricing" title="Volume pricing" lead="Discounts apply to the jacket base price. Every jacket can still be personalized." tone="alt">
-        <div className="cp-table-wrap">
-          <table className="cp-table">
-            <thead><tr><th>Quantity</th><th>Discount</th><th>Included</th></tr></thead>
-            <tbody>
-              {BULK_TIERS.map(([q, d, inc]) => <tr key={q}><th scope="row">{q}</th><td><strong>{d}</strong></td><td>{inc}</td></tr>)}
-            </tbody>
-          </table>
-        </div>
-      </Section>
+        <section className="bulk-facts" aria-label="Bulk order basics">
+          <div className="wrap bulk-facts-grid">
+            {FACTS.map(([value, label]) => (
+              <div key={label}>
+                <strong>{value}</strong>
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+        </section>
 
-      <Section id="process" title="How bulk orders work">
-        <ol className="cp-steps cp-steps-grid cp-steps-5">
-          {PROCESS.map(([t, d], i) => (
-            <li key={t}><span>{i + 1}</span><div><h3>{t}</h3><p>{d}</p></div></li>
-          ))}
-        </ol>
-      </Section>
+        <section id="who" className="bulk-sec rv" aria-labelledby="who-h">
+          <div className="wrap">
+            <div className="bulk-head">
+              <span className="kicker">Who we make for</span>
+              <h2 id="who-h">Schools, staff and your own label</h2>
+              <p>Each order is cut for the group: shared colours and crest, then the details that belong to one person.</p>
+            </div>
+            <div className="bulk-cards">
+              {SEGMENTS.map((item) => (
+                <article key={item.title}>
+                  <img src={item.image} alt={item.alt} width="1152" height="864" />
+                  <div>
+                    <h3>{item.title}</h3>
+                    <p>{item.text}</p>
+                    <ul>
+                      {item.points.map((point) => <li key={point}>{point}</li>)}
+                    </ul>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
 
-      <Section id="quote" title="Request a bulk quote" lead="Tell us what you need — we reply with a proof and pricing within one business day." tone="alt">
-        <div className="cp-split">
-          <EnquiryForm kind="bulk" />
-          <aside className="cp-aside">
-            <h2>What to include</h2>
-            <ul className="cp-ticks">
-              <li>Your logo or crest (any format)</li>
-              <li>Body, sleeve and trim colours</li>
-              <li>Approximate size breakdown</li>
-              <li>Names / numbers list, if any</li>
-              <li>The date you need the jackets</li>
-            </ul>
-            <p>Prefer email? Write to <a href="mailto:hello@atelier7.com">hello@atelier7.com</a>.</p>
-          </aside>
-        </div>
-      </Section>
-    </ContentPage>
+        <section className="bulk-sec rv" aria-labelledby="look-h">
+          <div className="wrap bulk-look">
+            <div className="bulk-look-photos">
+              <img
+                src="/images/bulk-private-label.webp"
+                alt="A row of matching burgundy varsity jackets hanging together before a group order"
+                width="1152"
+                height="864"
+              />
+              <img
+                src="/images/bulk-atelier-detail.webp"
+                alt="Hands setting a chenille letter onto a green varsity jacket"
+                width="1152"
+                height="864"
+              />
+            </div>
+            <div className="bulk-look-copy">
+              <span className="kicker">Made as a set</span>
+              <h2 id="look-h">The group matches. Each jacket is still personal.</h2>
+              <p>We digitize the crest once, then add names, numbers and sizes jacket by jacket. You see a free proof before anything goes into production.</p>
+              <ul className="bulk-checks">
+                <li>Proof before production</li>
+                <li>Sizes from XS to 6XL</li>
+                <li>One shipment, or split by location</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="pricing" className="bulk-sec rv" aria-labelledby="pricing-h">
+          <div className="wrap">
+            <div className="bulk-head">
+              <span className="kicker">Volume pricing</span>
+              <h2 id="pricing-h">The more jackets, the lower the base price</h2>
+              <p>These rates apply to the jacket base price. Names, numbers and personalization can still be added.</p>
+            </div>
+            <div className="bulk-tiers">
+              {BULK_TIERS.map(([qty, rate, included]) => (
+                <article key={qty}>
+                  <span>{qty}</span>
+                  <strong>{rate}</strong>
+                  <p>{included}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="process" className="bulk-sec rv" aria-labelledby="process-h">
+          <div className="wrap">
+            <div className="bulk-head">
+              <span className="kicker">How it works</span>
+              <h2 id="process-h">From brief to one delivery</h2>
+              <p>You send the group details. We reply with a proof and a quote, then make the run.</p>
+            </div>
+            <ol className="bulk-steps">
+              {PROCESS.map(([title, text], i) => (
+                <li key={title}>
+                  <span>{i + 1}</span>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section id="quote" className="bulk-sec rv" aria-labelledby="quote-h">
+          <div className="wrap bulk-quote">
+            <div>
+              <div className="bulk-head bulk-head-left">
+                <span className="kicker">Request a quote</span>
+                <h2 id="quote-h">Tell us about the group</h2>
+                <p>We reply with a proof and pricing within one business day.</p>
+              </div>
+              <EnquiryForm kind="bulk" />
+            </div>
+            <aside className="bulk-aside">
+              <img
+                src="/images/bulk-school-team.webp"
+                alt="Three teammates standing together in matching varsity jackets with numbers on the back"
+                width="1152"
+                height="864"
+              />
+              <h3>What to include</h3>
+              <ul className="bulk-checks">
+                <li>Your logo or crest, in any format</li>
+                <li>Body, sleeve and trim colours</li>
+                <li>Approximate size breakdown</li>
+                <li>Names and numbers, if any</li>
+                <li>The date you need the jackets</li>
+              </ul>
+              <p>Prefer email? Write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+            </aside>
+          </div>
+        </section>
+      </main>
+      <Footer />
+      <Reveal />
+    </>
   );
 }

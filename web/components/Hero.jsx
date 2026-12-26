@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HERO, formatCount } from '../lib/hero-config';
+import { fetchReviews } from '../lib/api';
 
 const DESIGN = '/design-your-own/varsity-jackets';
 // Cloth colors for the hero photo. White leaves the photo's own cream as it is.
@@ -11,6 +12,17 @@ export default function Hero() {
   const from = useRef(null);
   const to = useRef(null);
   const scan = useRef(null);
+  const [reviewStats, setReviewStats] = useState(null);
+
+  useEffect(() => {
+    fetchReviews()
+      .then((reviews) => {
+        if (!reviews.length) return setReviewStats({ count: 0, rating: 0 });
+        const rating = reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length;
+        setReviewStats({ count: reviews.length, rating });
+      })
+      .catch(() => setReviewStats({ count: 0, rating: 0 }));
+  }, []);
 
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
@@ -68,10 +80,12 @@ export default function Hero() {
           <span aria-hidden="true"> · </span>
           {formatCount(HERO.countries)} countries
         </p>
-        <p className="hero-rating">
-          <span className="hero-stars" aria-hidden="true">★★★★★</span>
-          <span>{HERO.rating}/5 from {formatCount(HERO.reviewCount)} reviews</span>
-        </p>
+        {reviewStats?.count ? (
+          <p className="hero-rating">
+            <span className="hero-stars" aria-hidden="true">★★★★★</span>
+            <span>{reviewStats.rating.toFixed(1)}/5 from {formatCount(reviewStats.count)} {reviewStats.count === 1 ? 'review' : 'reviews'}</span>
+          </p>
+        ) : null}
       </div>
       <div className="hero-visual glass" ref={visual} onPointerMove={tilt} onPointerLeave={untilt}>
         <div className="hero-jacket">

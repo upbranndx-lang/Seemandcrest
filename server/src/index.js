@@ -7,6 +7,8 @@ import { randomBytes } from 'node:crypto';
 import { STYLES, LEATHERS, unitPrice } from './price.js';
 import { DesignerItem, designerPrice } from './designer-price.js';
 import { db, checkConnection } from './supabase.js';
+import { mailConfigured, mailCustomer, notify } from './mail.js';
+import { approvedRatings, registerReviews } from './reviews.js';
 
 const { PORT = 4000 } = process.env;
 const ORIGINS = String(process.env.FRONTEND_URL || process.env.CORS_ORIGIN || '')
@@ -34,7 +36,7 @@ const dbFail = (res, error, fallback) => {
     return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, and supabase/reviews.sql in the Supabase SQL editor.' });
   }
   if (error?.code === '42703' || error?.code === 'PGRST204') {
-    return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql, supabase/accounts.sql, and supabase/product-seo.sql in the Supabase SQL editor.' });
+    return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql, supabase/accounts.sql, supabase/product-seo.sql, and supabase/product-reviews.sql in the Supabase SQL editor.' });
   }
   return res.status(500).json({ error: fallback });
 };
@@ -225,15 +227,31 @@ const ProductBody = z.object({
   features: z.string().max(2000).optional().default(''),
 });
 const ProductPatch = ProductBody.omit({ slug: true }).partial().extend({ images: z.array(z.string().max(500)).max(MAX_PRODUCT_IMAGES).optional() });
-const ReviewBody = z.object({
-  name: z.string().trim().min(2).max(60),
-  country: z.string().trim().max(60),
-  rating: z.number().int().min(1).max(5),
-  quote: z.string().trim().min(5).max(600),
-  sort: z.number().int().min(0).max(10000),
-  active: z.boolean(),
-});
-const initialsOf = (name) => name.split(/\s+/).map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+registerReviews(app, { db, needDb, needAdmin, dbFail, rowId, notify });
+
+async function statsBySlug(slugs) {
+  let q = approvedRatings(db);
+  if (slugs?.length) q = q.in('product_slug', slugs);
+  const { data, error } = await q;
+  if (error) throw error;
+  const totals = {};
+  for (const row of data || []) {
+    if (!row.product_slug) continue;
+    const current = totals[row.product_slug] || { sum: 0, count: 0 };
+    current.sum += row.rating;
+    current.count += 1;
+    totals[row.product_slug] = current;
+  }
+  return Object.fromEntries(Object.entries(totals).map(([slug, item]) => [
+    slug,
+    { rating: Math.round((item.sum / item.count) * 10) / 10, reviews: item.count },
+  ]));
+}
+
+const withReviewStats = (product, stats) => {
+  const item = stats[product.slug];
+  return { ...product, rating: item?.rating ?? 0, reviews: item?.reviews ?? 0 };
+};
 
 app.get('/api/health', async (_req, res) => {
   const c = await checkConnection();
@@ -247,7 +265,12 @@ app.get('/api/products', needDb, async (req, res) => {
   if (req.query.featured === '1' || req.query.featured === 'true') q = q.eq('featured', true);
   const { data, error } = await q;
   if (error) return dbFail(res, error, 'Could not load products');
-  res.json({ products: data });
+  try {
+    const stats = await statsBySlug((data || []).map((product) => product.slug));
+    res.json({ products: (data || []).map((product) => withReviewStats(product, stats)) });
+  } catch (statsError) {
+    return dbFail(res, statsError, 'Could not load products');
+  }
 });
 
 app.get('/api/products/:slug', needDb, async (req, res) => {
@@ -258,20 +281,12 @@ app.get('/api/products/:slug', needDb, async (req, res) => {
     .maybeSingle();
   if (error) return dbFail(res, error, 'Could not load product');
   if (!data) return res.status(404).json({ error: 'Product not found' });
-  res.json({ product: data });
-});
-
-app.get('/api/reviews', needDb, async (req, res) => {
-  let q = db.from('reviews')
-    .select('id,slug,name,initials,country,rating,quote')
-    .eq('active', true)
-    .order('sort')
-    .order('id');
-  const limit = Number(req.query.limit);
-  if (Number.isInteger(limit) && limit > 0) q = q.limit(Math.min(limit, 100));
-  const { data, error } = await q;
-  if (error) return dbFail(res, error, 'Could not load reviews');
-  res.json({ reviews: data || [] });
+  try {
+    const stats = await statsBySlug([data.slug]);
+    res.json({ product: withReviewStats(data, stats) });
+  } catch (statsError) {
+    return dbFail(res, statsError, 'Could not load product');
+  }
 });
 
 const Customer = z.object({
@@ -361,6 +376,15 @@ app.post('/api/orders', rateLimit({ windowMs: 60_000, limit: 10 }), needDb, asyn
   if (user) {
     try { await ensureProfile(user); } catch (profileError) { console.error(profileError); }
   }
+  await notify(
+    `New order ${code}`,
+    `Order ${code}\nName: ${o.customer.name}\nEmail: ${o.customer.email}\nPhone: ${o.customer.phone}\nPayment: ${o.payment}\nQuantity: ${items.length}\nTotal: $${total}\n\n${o.notes || ''}`.trim(),
+  );
+  await mailCustomer(
+    o.customer.email,
+    `Order ${code} received`,
+    `Hi ${o.customer.name},\n\nWe received your order ${code}. Total: $${total}. Payment: ${o.payment}.\n\nWe send a design proof before production. Production usually takes 10–12 days after you approve the proof, then shipping takes 3–10 business days.\n\nIf you need to change anything, reply to this email.\n\nSeam & Crest`,
+  );
   res.status(201).json({ id: code, total });
 }, async (req, res) => {
   const catalog = CatalogOrder.safeParse(req.body);
@@ -413,8 +437,20 @@ app.post('/api/orders', rateLimit({ windowMs: 60_000, limit: 10 }), needDb, asyn
     if (error) return dbFail(res, error, 'Could not save order');
     if (user) {
       try { await ensureProfile(user); } catch (profileError) { console.error(profileError); }
-      await db.from('carts').upsert({ user_id: user.id, items: emptyCart(), updated_at: new Date().toISOString() });
+      // Buy now orders a single product independently of the saved cart.
+      if (o.items?.length) {
+        await db.from('carts').upsert({ user_id: user.id, items: emptyCart(), updated_at: new Date().toISOString() });
+      }
     }
+    await notify(
+      `New order ${code}`,
+      `Order ${code}\nName: ${o.customer.name}\nEmail: ${o.customer.email}\nPhone: ${o.customer.phone}\nPayment: ${o.payment}\nQuantity: ${quantity}\nTotal: $${total}\nItems: ${lines.map((line) => `${line.name} (${line.size}) x${line.quantity}`).join(', ')}\n\n${o.notes || ''}`.trim(),
+    );
+    await mailCustomer(
+      o.customer.email,
+      `Order ${code} received`,
+      `Hi ${o.customer.name},\n\nWe received your order ${code}. Total: $${total}. Payment: ${o.payment}.\n\nWe send a design proof before production. Production usually takes 10–12 days after you approve the proof, then shipping takes 3–10 business days.\n\nIf you need to change anything, reply to this email.\n\nSeam & Crest`,
+    );
     return res.status(201).json({ id: code, total });
   }
 
@@ -436,6 +472,15 @@ app.post('/api/orders', rateLimit({ windowMs: 60_000, limit: 10 }), needDb, asyn
   if (user) {
     try { await ensureProfile(user); } catch (profileError) { console.error(profileError); }
   }
+  await notify(
+    `New order ${code}`,
+    `Order ${code}\nName: ${o.customer.name}\nEmail: ${o.customer.email}\nPhone: ${o.customer.phone}\nPayment: ${o.payment}\nQuantity: ${o.quantity}\nTotal: $${total}\nSize: ${o.design.size}\n\n${o.notes || ''}`.trim(),
+  );
+  await mailCustomer(
+    o.customer.email,
+    `Order ${code} received`,
+    `Hi ${o.customer.name},\n\nWe received your order ${code}. Total: $${total}. Payment: ${o.payment}.\n\nWe send a design proof before production. Production usually takes 10–12 days after you approve the proof, then shipping takes 3–10 business days.\n\nIf you need to change anything, reply to this email.\n\nSeam & Crest`,
+  );
   res.status(201).json({ id: code, total });
 });
 
@@ -536,6 +581,15 @@ app.post('/api/enquiries', rateLimit({ windowMs: 60_000, limit: 5 }), needDb, as
   const { kind, ...payload } = p.data;
   const { error } = await db.from('enquiries').insert({ kind, email: payload.email, payload });
   if (error) return dbFail(res, error, 'Could not save your message');
+  await notify(
+    kind === 'bulk' ? `Bulk quote from ${payload.name}` : `Enquiry from ${payload.name}`,
+    `Kind: ${kind}\nName: ${payload.name}\nEmail: ${payload.email}\nPhone: ${payload.phone || '—'}\nTopic: ${payload.topic || '—'}\nOrganization: ${payload.organization || '—'}\nQuantity: ${payload.quantity || '—'}\nStyle: ${payload.style || '—'}\nDeadline: ${payload.deadline || '—'}\n\n${payload.message}`,
+  );
+  await mailCustomer(
+    payload.email,
+    kind === 'bulk' ? 'We received your bulk quote request' : 'We received your message',
+    `Hi ${payload.name},\n\nThanks for writing to Seam & Crest. We received your message and will reply within one business day.\n\nSeam & Crest`,
+  );
   res.status(201).json({ ok: true });
 });
 
@@ -551,7 +605,13 @@ app.post('/api/newsletter', rateLimit({ windowMs: 60_000, limit: 8 }), needDb, a
     { email, offer: 'first-order-10' },
     { onConflict: 'email', ignoreDuplicates: true },
   );
-  if (error) return dbFail(res, error, 'Could not save your email. Write to hello@atelier7.com and we will send the offer.');
+  if (error) return dbFail(res, error, 'Could not save your email. Write to seamandcrest@gmail.com and we will send the offer.');
+  await notify('New newsletter signup', `Email: ${email}`);
+  await mailCustomer(
+    email,
+    'Your Seam & Crest email is saved',
+    'Thanks for joining the Seam & Crest list. We saved your email for the first-order offer.\n\nIf you did not ask for this, reply to this email and we will remove it.\n\nSeam & Crest',
+  );
   res.status(201).json({ ok: true });
 });
 
@@ -676,41 +736,6 @@ app.delete('/api/newsletter/:id', needDb, needAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-const REVIEW_COLS = 'id,slug,name,initials,country,rating,quote,sort,active';
-app.get('/api/admin/reviews', needDb, needAdmin, async (_req, res) => {
-  const { data, error } = await db.from('reviews').select(REVIEW_COLS).order('sort').order('id');
-  if (error) return dbFail(res, error, 'Could not load reviews');
-  res.json({ reviews: data });
-});
-
-app.post('/api/admin/reviews', needDb, needAdmin, async (req, res) => {
-  const parsed = ReviewBody.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'review') });
-  const row = { ...parsed.data, slug: `review-${randomBytes(6).toString('hex')}`, initials: initialsOf(parsed.data.name) };
-  const { data, error } = await db.from('reviews').insert(row).select(REVIEW_COLS).maybeSingle();
-  if (error) return dbFail(res, error, 'Could not add the review');
-  res.status(201).json({ review: data });
-});
-
-app.patch('/api/admin/reviews/:id', needDb, needAdmin, async (req, res) => {
-  const parsed = ReviewBody.partial().safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'review') });
-  const patch = { ...parsed.data };
-  if (!Object.keys(patch).length) return res.status(400).json({ error: 'No review changes sent' });
-  if (patch.name) patch.initials = initialsOf(patch.name);
-  const { data, error } = await db.from('reviews').update(patch).eq('id', rowId(req.params.id)).select(REVIEW_COLS).maybeSingle();
-  if (error) return dbFail(res, error, 'Could not update the review');
-  if (!data) return res.status(404).json({ error: 'Review not found' });
-  res.json({ review: data });
-});
-
-app.delete('/api/admin/reviews/:id', needDb, needAdmin, async (req, res) => {
-  const { data, error } = await db.from('reviews').delete().eq('id', rowId(req.params.id)).select('id').maybeSingle();
-  if (error) return dbFail(res, error, 'Could not delete the review');
-  if (!data) return res.status(404).json({ error: 'Review not found' });
-  res.json({ ok: true });
-});
-
 app.get('/api/admin/products', needDb, needAdmin, async (_req, res) => {
   const { data, error } = await db.from('products').select(ADMIN_PRODUCT_COLS).order('sort').order('name');
   if (error) return dbFail(res, error, 'Could not load products');
@@ -817,4 +842,5 @@ app.listen(PORT, async () => {
   console.log(`API listening on port ${PORT}`);
   const c = await checkConnection();
   console.log(c.ok ? 'Supabase: connected' : `Supabase: ${c.error}`);
+  console.log(mailConfigured() ? 'Notify mail: on' : 'Notify mail: off');
 });

@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { DESIGN } from '../lib/menus';
 import { ORDER_STATUSES, orderStatusLabel } from '../lib/support';
+import ProfileIcon from './ProfileIcon';
+import styles from '../app/profile/profile.module.css';
 
 const FIRST = 3;
 const money = (value) => `$${Number(value || 0).toFixed(0)}`;
@@ -24,24 +26,24 @@ function Order({ order }) {
   const step = ORDER_STATUSES.findIndex(([key]) => key === order.status);
   const to = order.delivery;
   return (
-    <article className="acct-order" aria-label={`Order ${order.code}`}>
+    <article className={styles.order} aria-label={`Order ${order.code}`}>
       <header>
         <div>
           <h3>{order.code}</h3>
           <p>Placed {day(order.created_at)}</p>
         </div>
-        <span className={`acct-pill ${order.status}`}>{orderStatusLabel(order.status)}</span>
+        <span className={styles.status} data-status={order.status}>{orderStatusLabel(order.status)}</span>
       </header>
-      {step >= 0 && order.status !== 'delivered' ? (
-        <div className="acct-steps">
-          <div aria-hidden="true">{ORDER_STATUSES.map(([key], i) => <i key={key} className={i <= step ? 'on' : undefined} />)}</div>
-          <p>Step {step + 1} of {ORDER_STATUSES.length}. Next: {ORDER_STATUSES[step + 1][1].toLowerCase()}.</p>
+      {step >= 0 && step < ORDER_STATUSES.length - 1 ? (
+        <div className={styles.steps}>
+          <div aria-hidden="true">{ORDER_STATUSES.map(([key], i) => <i key={key} className={i <= step ? styles.complete : undefined} />)}</div>
+          <p>Step {step + 1} of {ORDER_STATUSES.length} · Next: {ORDER_STATUSES[step + 1][1]}</p>
         </div>
       ) : null}
-      <ul className="acct-items">
+      <ul className={styles.items}>
         {orderLines(order).map((item, index) => (
           <li key={index}>
-            {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className="acct-thumb" aria-hidden="true">{String(item.name || 'J')[0]}</span>}
+            {item.image ? <img src={item.image} alt="" loading="lazy" /> : <span className={styles.thumb}><ProfileIcon name="orders" /></span>}
             <div>
               <strong>{item.name}</strong>
               <p>Size {item.size || 'not set'} · Qty {item.quantity}</p>
@@ -55,10 +57,10 @@ function Order({ order }) {
         <p>{order.payment}</p>
         <p>Total <strong>{money(order.total)}</strong></p>
       </footer>
-      <div className="acct-order-more">
+      <div className={styles.orderLinks}>
         {to ? (
           <details>
-            <summary>Delivery address</summary>
+            <summary>Delivery address <ProfileIcon name="down" size={16} /></summary>
             <address>{to.name}<br />{to.address}<br />{to.city}, {to.country}<br />{to.phone}</address>
           </details>
         ) : null}
@@ -72,22 +74,23 @@ export default function ProfileOrders({ orders }) {
   const [all, setAll] = useState(false);
   if (!orders.length) {
     return (
-      <div className="acct-card acct-empty">
+      <div className={styles.empty}>
+        <span className={styles.emblem}><ProfileIcon name="orders" size={28} /></span>
         <h3>No orders yet</h3>
-        <p>Your jackets will show here with their progress. Guest orders placed with this email show here too.</p>
-        <div className="acct-row">
-          <a className="btn acc" href={DESIGN}>Design your jacket</a>
+        <p>Track your jackets here, including guest orders placed with this email.</p>
+        <div className={styles.actions}>
+          <a className="btn acc" href={DESIGN}>Design your jacket <ProfileIcon name="arrow" size={17} /></a>
           <a className="btn" href="/varsity-jackets">Browse jackets</a>
         </div>
       </div>
     );
   }
   return (
-    <>
+    <div className={styles.orders}>
       {(all ? orders : orders.slice(0, FIRST)).map((order) => <Order key={order.code} order={order} />)}
       {orders.length > FIRST && !all ? (
         <button type="button" className="btn" onClick={() => setAll(true)}>Show all {orders.length} orders</button>
       ) : null}
-    </>
+    </div>
   );
 }

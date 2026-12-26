@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore, store } from '../lib/store';
 import { MENUS, DESIGN } from '../lib/menus';
+import { sampleNavContrast } from '../lib/navContrast';
 import AccountNav from './AccountNav';
 import { BagIcon } from './NavIcons';
 
@@ -18,6 +19,7 @@ function Chevron() {
 export default function Nav({ variant = 'home', current }) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(null);
+  const [onDark, setOnDark] = useState(false);
   const ref = useRef(null);
   const { designs } = useStore();
   const lab = variant === 'lab';
@@ -35,8 +37,45 @@ export default function Nav({ variant = 'home', current }) {
     };
   }, []);
 
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return undefined;
+    let dark = false;
+    let frame = 0;
+
+    const apply = () => {
+      frame = 0;
+      if (open) {
+        dark = false;
+        setOnDark(false);
+        return;
+      }
+      const { avg, darkShare } = sampleNavContrast(nav);
+      if (!dark && (avg < 0.5 || darkShare >= 0.38)) dark = true;
+      else if (dark && avg > 0.6 && darkShare < 0.24) dark = false;
+      setOnDark(dark);
+    };
+
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+
+    apply();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('navcontrast', schedule);
+    document.addEventListener('load', schedule, true);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('navcontrast', schedule);
+      document.removeEventListener('load', schedule, true);
+    };
+  }, [open]);
+
   return (
-    <header className={'site-nav' + (open ? ' open' : '')} ref={ref}>
+    <header className={'site-nav' + (open ? ' open' : '') + (onDark ? ' on-dark' : '')} ref={ref}>
       <div className="wrap inner">
         <a className="logo" href="/" onClick={close}>
           <img src="/images/logo.png" alt="Seam & Crest" />

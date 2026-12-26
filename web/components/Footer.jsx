@@ -1,8 +1,8 @@
 import { DESIGN, menu } from '../lib/menus';
+import { CONTACT_EMAIL as mail } from '../lib/config';
 import NewsletterForm from './NewsletterForm';
 
 const WA = process.env.NEXT_PUBLIC_WHATSAPP || '';
-const mail = 'hello@atelier7.com';
 
 const varsity = menu('Varsity Jackets');
 const others = menu('Other Styles');

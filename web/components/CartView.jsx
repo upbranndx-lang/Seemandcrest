@@ -1,186 +1,60 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
-import { postOrder } from '../lib/api';
-import { prefillCustomer, watchSession } from '../lib/account';
-import {
-  catalogCount,
-  clearCatalogCart,
-  getCart,
-  hydrateCart,
-  removeCatalogItem,
-  subscribeCart,
-  syncCartForSession,
-  updateCatalogItem,
-} from '../lib/cart';
-
-const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
-const RX = { email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/, phone: /^\+?[\d\s()-]{7,20}$/ };
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { watchSession } from '../lib/account';
+import { removeCatalogItem, updateCatalogItem } from '../lib/cart';
+import { useCatalog } from '../lib/useCatalog';
+import CartThumbnail from './CartThumbnail';
 
 export default function CartView() {
-  const [items, setItems] = useState([]);
+  const items = useCatalog();
   const [session, setSession] = useState(null);
-  const [customer, setCustomer] = useState({
-    name: '', phone: '', email: '', country: '', city: '', address: '',
-  });
-  const [pay, setPay] = useState(PAYMENTS[0]);
-  const [note, setNote] = useState('');
-  const [ack, setAck] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [placed, setPlaced] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => watchSession(setSession), []);
 
-  useEffect(() => {
-    hydrateCart();
-    setItems(getCart().catalog);
-    const stopCart = subscribeCart(() => setItems(getCart().catalog));
-    const stopAuth = watchSession((next) => {
-      setSession(next);
-      if (next) setCustomer((current) => prefillCustomer(current, next.user));
-      syncCartForSession(next);
-    });
-    return () => {
-      stopCart();
-      stopAuth();
-    };
-  }, []);
-
-  const total = useMemo(
-    () => items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0),
-    [items],
-  );
-
-  const fieldError = (key) => {
-    const value = customer[key].trim();
-    if (!value) return 'Required';
-    if (key === 'email' && !RX.email.test(value)) return 'Enter a valid email';
-    if (key === 'phone' && !RX.phone.test(value)) return 'Enter a valid phone';
-    if (key === 'address' && value.length < 5) return 'Enter the full address';
-    if ((key === 'name' || key === 'country' || key === 'city') && value.length < 2) return 'Required';
-    return '';
-  };
-  const formReady = ack && items.length && Object.keys(customer).every((key) => !fieldError(key));
-
-  async function checkout(e) {
-    e.preventDefault();
-    if (!formReady) {
-      setErr('Fill in your details, choose a payment method, and confirm this is made to order.');
-      return;
-    }
-    setBusy(true);
-    setErr('');
+  async function edit(item, quantity) {
+    setSaving(true);
+    setError('');
     try {
-      const result = await postOrder({
-        customer: {
-          name: customer.name.trim(),
-          phone: customer.phone.trim(),
-          email: customer.email.trim(),
-          country: customer.country.trim(),
-          city: customer.city.trim(),
-          address: customer.address.trim(),
-        },
-        items: items.map((item) => ({ slug: item.slug, size: item.size, quantity: item.quantity })),
-        payment: pay,
-        notes: note.trim(),
-        ack: true,
-      });
-      await clearCatalogCart();
-      setPlaced(result);
-    } catch (error) {
-      setErr(error.message || 'Could not place the order');
+      if (quantity) await updateCatalogItem(item.slug, item.size, quantity);
+      else await removeCatalogItem(item.slug, item.size);
+    } catch {
+      setError('Could not sync your cart. Check your connection before continuing.');
+    } finally {
+      setSaving(false);
     }
-    setBusy(false);
   }
 
-  if (placed) {
-    return (
-      <div className="ef-done">
-        <strong>Order saved</strong>
-        <p>Your order number is {placed.id}. Total ${placed.total}. Track it with this number and your email.</p>
-        {session ? <p><a href="/profile">View it on your profile</a></p> : <p>You can create an account later with the same email to see this order on your profile.</p>}
-      </div>
-    );
-  }
-
+  if (!items) return <p role="status">Loading cart…</p>;
+  if (!items.length) return <p>Your cart is empty. <a href="/varsity-jackets">Browse jackets</a>.</p>;
+  const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   return (
     <div className="cart-page">
-      <p className="auth-lead">
-        {session
-          ? 'This cart is saved to your account.'
-          : 'This cart is saved on this device. Sign in if you want it kept with your account. Checkout does not need an account.'}
-        {!session ? <> <a href="/login?next=/cart">Sign in</a> or <a href="/signup">create an account</a>.</> : null}
-      </p>
-      {items.length ? (
-        <ul className="cart-list">
-          {items.map((item) => (
-            <li key={`${item.slug}-${item.size}`}>
-              <a href={`/products/${item.slug}`}>
-                {item.image ? <img src={item.image} alt="" /> : <span className="cart-fallback">{item.name.slice(0, 1)}</span>}
-              </a>
-              <div>
-                <h2><a href={`/products/${item.slug}`}>{item.name}</a></h2>
-                <p>Size {item.size} · ${item.price}</p>
-                <label>
-                  Qty
-                  <select
-                    value={item.quantity}
-                    onChange={(e) => updateCatalogItem(item.slug, item.size, Number(e.target.value))}
-                  >
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
-              </div>
-              <button type="button" className="btn" onClick={() => removeCatalogItem(item.slug, item.size)}>Remove</button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Your cart is empty. <a href="/varsity-jackets">Browse jackets</a>.</p>
-      )}
-      <p className="cart-total">{catalogCount()} {catalogCount() === 1 ? 'jacket' : 'jackets'} · ${total}</p>
-
-      {items.length ? (
-        <form className="ef" onSubmit={checkout}>
-          <h2>Checkout</h2>
-          <p>No account needed. We save the order, then send a design proof before production. Typical production is 10–12 days.</p>
-          <div className="ef-row">
-            {[
-              ['name', 'Full name'],
-              ['phone', 'Phone / WhatsApp'],
-              ['email', 'Email'],
-              ['country', 'Country'],
-              ['city', 'City'],
-              ['address', 'Full address'],
-            ].map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  type={key === 'email' ? 'email' : 'text'}
-                  value={customer[key]}
-                  onChange={(e) => setCustomer((current) => ({ ...current, [key]: e.target.value }))}
-                />
+      {!session && <p className="auth-lead"><a href="/login?next=/cart">Sign in</a> to save your cart or continue as a guest.</p>}
+      <ul className="cart-list">
+        {items.map((item) => (
+          <li key={`${item.slug}-${item.size}`}>
+            <a href={`/products/${item.slug}`} aria-label={item.name}>
+              <CartThumbnail item={item} />
+            </a>
+            <div>
+              <h2><a href={`/products/${item.slug}`}>{item.name}</a></h2>
+              <p>Size {item.size} · ${item.price}</p>
+              <label>
+                Qty
+                <select value={item.quantity} disabled={saving} onChange={(e) => edit(item, Number(e.target.value))}>
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n}>{n}</option>)}
+                </select>
               </label>
-            ))}
-          </div>
-          <label>
-            Notes <small>(optional)</small>
-            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={160} />
-          </label>
-          <div className="pp-pay" role="radiogroup" aria-label="Payment method">
-            {PAYMENTS.map((method) => (
-              <label key={method}>
-                <input type="radio" name="cart-pay" checked={pay === method} onChange={() => setPay(method)} />
-                {method}
-              </label>
-            ))}
-          </div>
-          <label className="pp-ack">
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-            I understand this jacket is made to order
-          </label>
-          {err ? <p className="pp-order-error" role="alert">{err}</p> : null}
-          <button className="btn acc" type="submit" disabled={busy}>{busy ? 'Placing…' : 'Place order'}</button>
-        </form>
-      ) : null}
+            </div>
+            <button type="button" className="btn" disabled={saving} onClick={() => edit(item, 0)}>Remove</button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert">{error}</p>}
+      <p className="cart-total">Subtotal · ${total} USD</p>
+      {saving ? <p role="status">Updating cart…</p> : <Link className="btn acc" href="/checkout">Checkout</Link>}
     </div>
   );
 }

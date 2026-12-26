@@ -1,8 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { postEnquiry } from '../lib/api';
-
-const MAIL = 'hello@atelier7.com';
+import { CONTACT_EMAIL as MAIL } from '../lib/config';
 const STYLES = ['Varsity / letterman', 'Bomber', 'Puffer', 'Denim', 'Not sure yet'];
 const TOPICS = ['Order question', 'Design help', 'Sizing', 'Shipping & delivery', 'Returns & exchanges', 'Other'];
 

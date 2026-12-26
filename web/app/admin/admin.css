@@ -201,6 +201,24 @@ body:has(.admin-app) .wa-float,
 .admin-table td:first-child strong, .admin-table td:first-child small { white-space: nowrap; }
 .admin-table .wide { min-width: 240px; max-width: 420px; line-height: 1.45; }
 .admin-stars { color: #b87503; white-space: nowrap; }
+.admin-review {
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) minmax(200px, 2fr) auto;
+  align-items: start;
+  gap: 20px;
+  padding: 20px;
+  border-top: 1px solid var(--a-line);
+  overflow-wrap: anywhere;
+}
+.admin-review small { display: block; color: var(--a-soft); margin-top: 4px; }
+.admin-review .admin-stars { display: block; margin: 4px 0; }
+.admin-review p { line-height: 1.55; white-space: pre-line; }
+.admin-review .admin-row-actions { margin-top: 10px; align-items: center; }
+@media (max-width: 1020px) {
+  .admin-review { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .admin-review > div:last-child { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .admin-review .admin-row-actions { margin-top: 0; }
+}
 .admin-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .admin-table .admin-row-actions { flex-wrap: nowrap; gap: 2px; }
 .admin-product-cell { display: flex; align-items: center; gap: 12px; }

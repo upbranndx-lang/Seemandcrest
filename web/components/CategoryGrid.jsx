@@ -110,7 +110,13 @@ export default function CategoryGrid({ slug }) {
             <div className="product-row">
               <span className="product-price">${p.price}</span>
               <span className="product-rating">
-                <Stars value={p.rating} /> {p.rating.toFixed(1)} ({p.reviews})
+                {p.reviews ? (
+                  <>
+                    <Stars value={p.rating} /> {Number(p.rating).toFixed(1)} ({p.reviews})
+                  </>
+                ) : (
+                  'No reviews yet'
+                )}
               </span>
             </div>
             <a className="btn cg-cta" href={productHref(p.slug)}>

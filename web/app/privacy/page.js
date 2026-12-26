@@ -1,4 +1,5 @@
 import ContentPage, { Section, pageMetadata } from '../../components/ContentPage';
+import { CONTACT_EMAIL } from '../../lib/config';
 
 const PATH = '/privacy';
 export const metadata = pageMetadata(
@@ -19,6 +20,7 @@ export default function PrivacyPage() {
         <div className="cp-prose">
           <p>When you send an enquiry or place an order, we collect the details you enter: name, email, phone or WhatsApp number, country, city, delivery address, jacket design, quantity, payment choice, and any notes.</p>
           <p>If you join the newsletter, we keep the email address you enter so we can send the first-order offer and later order updates you asked for.</p>
+          <p>When you review a jacket, we collect your name, email, rating, review and any country or photo you include. We keep your email private. After approval, the other details and photo appear publicly with your review. Please leave addresses and other personal details out of photos and review text.</p>
           <p>We use that information to confirm the order, send the design proof, make the jacket, arrange shipping, and reply to your questions.</p>
         </div>
       </Section>
@@ -30,7 +32,7 @@ export default function PrivacyPage() {
       </Section>
       <Section id="ask" title="Questions">
         <div className="cp-prose">
-          <p>To ask what we hold about an order, email <a href="mailto:hello@atelier7.com">hello@atelier7.com</a> or use the <a href="/contact-us">contact form</a>.</p>
+          <p>To ask what we hold about an order, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> or use the <a href="/contact-us">contact form</a>.</p>
         </div>
       </Section>
     </ContentPage>

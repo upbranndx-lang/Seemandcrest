@@ -1,8 +1,8 @@
 import ContentPage, { Section, pageMetadata } from '../../components/ContentPage';
 import EnquiryForm from '../../components/EnquiryForm';
+import { CONTACT_EMAIL as MAIL } from '../../lib/config';
 
 const PATH = '/contact-us';
-const MAIL = 'hello@atelier7.com';
 const WA = process.env.NEXT_PUBLIC_WHATSAPP || '';
 
 export const metadata = pageMetadata(

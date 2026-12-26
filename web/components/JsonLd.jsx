@@ -1,6 +1,7 @@
 import { SEED } from '../lib/seed';
 import { BRAND } from '../lib/jacket';
 import { SITE } from '../lib/seo';
+import { CONTACT_EMAIL } from '../lib/config';
 
 const DESIGN = `${SITE}/design-your-own/varsity-jackets`;
 
@@ -34,7 +35,7 @@ export default function JsonLd() {
     name: BRAND,
     url: SITE,
     description: 'Custom varsity and letterman jackets made to order in melton wool and leather.',
-    email: 'hello@atelier7.com',
+    email: CONTACT_EMAIL,
   };
 
   const website = {

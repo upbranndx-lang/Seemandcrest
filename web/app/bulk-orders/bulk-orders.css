@@ -1,0 +1,374 @@
+.home-glass main > .bulk-hero { margin-top: var(--grp-gap); }
+.bulk #who,
+.bulk #pricing,
+.bulk #process,
+.bulk #quote { scroll-margin-top: 120px; }
+
+.bulk-hero-copy {
+  max-width: 760px;
+  padding: clamp(4px, 1vw, 8px) 0 22px;
+}
+
+.bulk-hero-copy h1 {
+  font-size: clamp(40px, 6vw, 68px);
+  line-height: 0.96;
+  margin: 8px 0 16px;
+  max-width: 12ch;
+}
+
+.bulk-hero-copy > p {
+  color: #4a453e;
+  font-size: clamp(16px, 1.4vw, 18px);
+  max-width: 42ch;
+  margin-bottom: 22px;
+}
+
+.bulk-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bulk-hero-photo {
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 24px 50px -28px rgba(20, 18, 16, 0.45);
+  background: #1a1814;
+}
+
+.bulk-hero-photo img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.bulk-hero-photo figcaption {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(20, 18, 16, 0.72);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  backdrop-filter: blur(10px);
+}
+
+.bulk-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.bulk-facts-grid > div,
+.bulk-cards article,
+.bulk-tiers article,
+.bulk-steps li,
+.bulk-aside,
+.bulk .ef {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.2));
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 22px;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 16px 32px -22px rgba(20, 18, 16, 0.28);
+}
+
+.bulk-facts-grid > div {
+  padding: 18px 18px 16px;
+}
+
+.bulk-facts-grid strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.bulk-facts-grid span {
+  color: #4a453e;
+  font-size: 14px;
+}
+
+.bulk-head {
+  max-width: 640px;
+  margin: 0 auto 28px;
+  text-align: center;
+}
+
+.bulk-head-left {
+  margin: 0 0 18px;
+  text-align: left;
+}
+
+.bulk-head h2 {
+  font-size: clamp(28px, 4vw, 42px);
+  line-height: 1.05;
+  margin-bottom: 10px;
+}
+
+.bulk-head p {
+  color: #4a453e;
+  font-size: 16px;
+}
+
+.bulk-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.bulk-cards article {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.bulk-cards img {
+  width: 100%;
+  height: 240px;
+  object-fit: cover;
+  object-position: center 28%;
+}
+
+.bulk-cards article > div {
+  padding: 18px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.bulk-cards h3 {
+  font-size: 22px;
+}
+
+.bulk-cards p,
+.bulk-tiers p,
+.bulk-steps p,
+.bulk-aside p,
+.bulk-look-copy p {
+  color: #4a453e;
+  font-size: 14px;
+}
+
+.bulk-cards ul,
+.bulk-checks {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.bulk-cards li,
+.bulk-checks li {
+  position: relative;
+  padding-left: 18px;
+  color: #141210;
+  font-size: 14px;
+}
+
+.bulk-cards li::before,
+.bulk-checks li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #141210;
+}
+
+.bulk-look {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.bulk-look-photos {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.bulk-look-photos img {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  object-fit: cover;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+.bulk-look-copy h2 {
+  font-size: clamp(28px, 3.4vw, 40px);
+  line-height: 1.05;
+  margin: 8px 0 12px;
+}
+
+.bulk-look-copy .bulk-checks {
+  margin-top: 16px;
+}
+
+.bulk-tiers {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.bulk-tiers article {
+  padding: 22px 20px;
+}
+
+.bulk-tiers span {
+  display: block;
+  color: #7a7368;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.bulk-tiers strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1;
+  margin-bottom: 12px;
+}
+
+.bulk-steps {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+
+.bulk-steps li {
+  padding: 18px 16px 20px;
+}
+
+.bulk-steps span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #141210;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+
+.bulk-steps h3 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+
+.bulk-quote {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.75fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.bulk .ef {
+  padding: 22px;
+}
+
+.bulk-aside {
+  overflow: hidden;
+  padding: 0 0 20px;
+}
+
+.bulk-aside img {
+  width: 100%;
+  height: 210px;
+  object-fit: cover;
+  margin-bottom: 16px;
+}
+
+.bulk-aside h3,
+.bulk-aside .bulk-checks,
+.bulk-aside p {
+  padding-inline: 20px;
+}
+
+.bulk-aside h3 {
+  font-size: 22px;
+  margin-bottom: 10px;
+}
+
+.bulk-aside p {
+  margin-top: 14px;
+}
+
+.bulk-aside a {
+  color: #141210;
+  font-weight: 700;
+}
+
+.bulk-aside a:hover {
+  color: #141210;
+  text-decoration: underline;
+}
+
+@media (max-width: 980px) {
+  .bulk-look,
+  .bulk-quote {
+    grid-template-columns: 1fr;
+  }
+
+  .bulk-hero-copy h1 {
+    max-width: none;
+  }
+
+  .bulk-cards,
+  .bulk-tiers,
+  .bulk-facts-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bulk-steps {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .bulk-cards,
+  .bulk-tiers,
+  .bulk-facts-grid,
+  .bulk-steps,
+  .bulk-look-photos {
+    grid-template-columns: 1fr;
+  }
+
+  .bulk-hero-photo img {
+    aspect-ratio: 4 / 3;
+  }
+
+  .bulk-cards img,
+  .bulk-look-photos img {
+    height: 240px;
+    min-height: 0;
+  }
+
+  .bulk-hero-photo figcaption {
+    border-radius: 16px;
+  }
+}

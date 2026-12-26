@@ -3,8 +3,9 @@ import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
 import Reveal from '../../../components/Reveal';
 import ProductView from '../../../components/ProductView';
+import ProductReviews from '../../../components/ProductReviews';
 import { allProductSlugs, findProduct, productFromLive } from '../../../lib/products';
-import { fetchProduct } from '../../../lib/api';
+import { fetchProduct, fetchReviews } from '../../../lib/api';
 import { SITE, socialMeta } from '../../../lib/seo';
 import './product-page.css';
 
@@ -64,6 +65,12 @@ export default async function ProductPage({ params }) {
   const { slug } = await params;
   const product = await loadProduct(slug);
   if (!product) notFound();
+  let reviews = [];
+  try {
+    reviews = await fetchReviews({ product: slug });
+  } catch {
+    reviews = [];
+  }
 
   const crumbs = [
     ['Home', '/'],
@@ -169,6 +176,9 @@ export default async function ProductPage({ params }) {
           </nav>
         </div>
         <ProductView product={product} />
+        <div className="wrap">
+          <ProductReviews slug={slug} name={product.name} initialReviews={reviews} />
+        </div>
       </main>
       <Footer />
       <Reveal />

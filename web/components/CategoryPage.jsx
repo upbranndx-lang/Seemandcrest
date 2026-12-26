@@ -4,9 +4,9 @@ import Reveal from './Reveal';
 import CategoryGrid from './CategoryGrid';
 import { CATEGORIES, CATEGORY_LIST } from '../lib/categories';
 import { SITE, socialMeta } from '../lib/seo';
+import { CONTACT_EMAIL as MAIL } from '../lib/config';
 
 const DESIGN = '/design-your-own/varsity-jackets';
-const MAIL = 'hello@atelier7.com';
 
 const DIFF = [
   ['Made to order', 'Every jacket is cut and sewn after you order, in your size and colours.'],
@@ -63,7 +63,7 @@ export default function CategoryPage({ slug }) {
               material: p.mat,
               brand: { '@type': 'Brand', name: 'Seam & Crest' },
               offers: { '@type': 'Offer', price: p.price, priceCurrency: 'USD', availability: 'https://schema.org/MadeToOrder' },
-              aggregateRating: { '@type': 'AggregateRating', ratingValue: p.rating, reviewCount: p.reviews },
+              ...(p.reviews ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: p.rating, reviewCount: p.reviews } } : {}),
             },
           })),
         },

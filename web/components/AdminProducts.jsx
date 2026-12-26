@@ -284,10 +284,6 @@ function ProductEditor({ product, close, onSaved, ...page }) {
           <label>Color<input value={form.color_name} onChange={set('color_name')} required minLength={2} maxLength={30} /></label>
           <label>Position<input type="number" min="0" max="10000" value={form.sort} onChange={set('sort')} required /></label>
         </div>
-        <div className="ef-row">
-          <label>Rating<input type="number" min="0" max="5" step="0.1" value={form.rating} onChange={set('rating')} required /></label>
-          <label>Number of ratings<input type="number" min="0" max="100000" value={form.reviews} onChange={set('reviews')} required /></label>
-        </div>
         <label>SKU<input value={form.sku} onChange={set('sku')} maxLength={40} placeholder="Optional product code" /></label>
         <label>
           Product description

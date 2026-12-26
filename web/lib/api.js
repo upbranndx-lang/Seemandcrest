@@ -16,7 +16,10 @@ export async function fetchReviews(params = {}) {
   });
   const r = await fetch(`${API}/api/reviews${q.toString() ? `?${q}` : ''}`, { cache: 'no-store' });
   if (!r.ok) throw new Error('reviews');
-  return (await r.json()).reviews || [];
+  const { reviews = [] } = await r.json();
+  return reviews.map((review) => review.image_url
+    ? { ...review, image_url: `${API}${review.image_url}` }
+    : review);
 }
 export async function fetchProduct(slug) {
   const r = await fetch(`${API}/api/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
@@ -85,6 +88,14 @@ export async function postOrder(order) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Could not place the order');
+  return j;
+}
+export async function postReview(review) {
+  const body = new FormData();
+  for (const [field, value] of Object.entries(review)) body.append(field, value);
+  const r = await fetch(`${API}/api/reviews`, { method: 'POST', body });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.status !== 'pending') throw new Error(j.error || 'Could not submit your review');
   return j;
 }
 export async function postNewsletter(email) {
