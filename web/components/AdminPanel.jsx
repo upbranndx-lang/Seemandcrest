@@ -6,6 +6,7 @@ import { askIsOwner, authMessage, getAccessToken, watchSession } from '../lib/ac
 import { orderStatusLabel } from '../lib/support';
 import AdminOrders from './AdminOrders';
 import AdminProducts from './AdminProducts';
+import AdminCategories from './AdminCategories';
 import AdminReviews from './AdminReviews';
 import { AdminEnquiries, AdminNewsletter } from './AdminInbox';
 import { Icon, money, OrdersTable, when } from './admin-ui';
@@ -14,6 +15,7 @@ const TABS = [
   ['dashboard', 'Dashboard'],
   ['orders', 'Orders'],
   ['products', 'Products'],
+  ['categories', 'Categories'],
   ['reviews', 'Reviews'],
   ['enquiries', 'Enquiries'],
   ['newsletter', 'Newsletter'],
@@ -54,7 +56,7 @@ function Login({ signedInAs }) {
   return (
     <main className="admin-app admin-auth">
       <form className="admin-login-card" onSubmit={signIn}>
-        <img src="/images/logo.png" alt="Seam & Crest" />
+        <img src="/images/logo-black.png" alt="Seam & Crest" />
         <h1>Admin</h1>
         <p>Sign in with the owner account to manage the store.</p>
         {signedInAs ? <p>You are signed in to the store as {signedInAs}. That account cannot open admin.</p> : null}
@@ -216,7 +218,7 @@ export default function AdminPanel() {
     return (
       <main className="admin-app admin-auth">
         <div className="admin-login-card">
-          <img src="/images/logo.png" alt="Seam & Crest" />
+          <img src="/images/logo-black.png" alt="Seam & Crest" />
           <h1>{error ? 'Could not open admin' : 'Checking access…'}</h1>
           <p>{error || session.user.email}</p>
           {error ? <button type="button" className="admin-btn primary" onClick={() => { setError(''); loadSummary(); }}>Try again</button> : null}
@@ -233,7 +235,7 @@ export default function AdminPanel() {
   return (
     <div className="admin-app admin-shell">
       <aside className="admin-side">
-        <a className="admin-brand" href="#dashboard"><img src="/images/logo.png" alt="Seam & Crest admin" /></a>
+        <a className="admin-brand" href="#dashboard"><img src="/images/logo-black.png" alt="Seam & Crest admin" /></a>
         <nav className="admin-nav" aria-label="Admin sections">
           {TABS.map(([id, label]) => (
             <button
@@ -270,6 +272,7 @@ export default function AdminPanel() {
           {orderCode || tab === 'orders' ? <AdminOrders {...page} code={orderCode} setCode={setOrderCode} /> : null}
           {tab === 'dashboard' && !orderCode ? <Dashboard {...page} summary={summary} openOrder={setOrderCode} /> : null}
           {tab === 'products' ? <AdminProducts {...page} /> : null}
+          {tab === 'categories' ? <AdminCategories {...page} /> : null}
           {tab === 'reviews' ? <AdminReviews {...page} /> : null}
           {tab === 'enquiries' ? <AdminEnquiries {...page} /> : null}
           {tab === 'newsletter' ? <AdminNewsletter {...page} /> : null}

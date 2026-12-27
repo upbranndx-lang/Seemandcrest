@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useStore, store } from '../lib/store';
-import { MENUS, DESIGN } from '../lib/menus';
+import { MENUS, DESIGN, menusWithCategories } from '../lib/menus';
+import { fetchCategories } from '../lib/api';
 import { sampleNavContrast } from '../lib/navContrast';
 import AccountNav from './AccountNav';
 import { BagIcon } from './NavIcons';
 
-const canHover = () => matchMedia('(hover: hover) and (min-width: 1081px)').matches;
+const canHover = () => matchMedia('(hover: hover) and (min-width: 1241px)').matches;
 
 function Chevron() {
   return (
@@ -20,11 +21,16 @@ export default function Nav({ variant = 'home', current }) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(null);
   const [onDark, setOnDark] = useState(false);
+  const [menus, setMenus] = useState(MENUS);
   const ref = useRef(null);
   const { designs } = useStore();
   const lab = variant === 'lab';
 
   const close = () => { setOpen(false); setMenu(null); };
+
+  useEffect(() => {
+    fetchCategories().then((rows) => setMenus(menusWithCategories(rows))).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) close(); };
@@ -78,10 +84,11 @@ export default function Nav({ variant = 'home', current }) {
     <header className={'site-nav' + (open ? ' open' : '') + (onDark ? ' on-dark' : '')} ref={ref}>
       <div className="wrap inner">
         <a className="logo" href="/" onClick={close}>
-          <img src="/images/logo.png" alt="Seam & Crest" />
+          <img className="logo-dark" src="/images/logo-black.png" alt="Seam & Crest" />
+          <img className="logo-light" src="/images/logo-white.png" alt="" aria-hidden="true" />
         </a>
         <nav className="links" aria-label="Primary">
-          {MENUS.map((m) => {
+          {menus.map((m) => {
             const items = m.items || [];
             const isOpen = items.length > 0 && menu === m.label;
             const active = !!current && (m.href === current || items.some(([, href]) => href === current));

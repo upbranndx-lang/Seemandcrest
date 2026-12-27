@@ -11,6 +11,7 @@ const ICONS = {
   dashboard: 'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z',
   orders: 'M6 7h12l1 14H5zM9 7a3 3 0 0 1 6 0',
   products: 'M8 3l4 3 4-3 5 4-3 4v10H6V11L3 7z',
+  categories: 'M4 6h16M4 12h16M4 18h10',
   reviews: 'M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z',
   enquiries: 'M4 5h16v11H9l-5 4z',
   newsletter: 'M3 6h18v12H3zM3 7l9 7 9-7',

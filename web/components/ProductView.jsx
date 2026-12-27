@@ -2,9 +2,9 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SIZE_CHART } from '../lib/support';
-import { recommendSize, toCm, toKg } from '../lib/size-from-body';
 import { addCatalogItem } from '../lib/cart';
 import { CONTACT_EMAIL } from '../lib/config';
+import SizeAdvisor from './SizeAdvisor';
 
 const WA = process.env.NEXT_PUBLIC_WHATSAPP;
 
@@ -49,60 +49,6 @@ function Gallery({ product }) {
         {picture}
       </dialog>
     </div>
-  );
-}
-
-function Measure({ label, units, onChange, placeholders, convert }) {
-  const [value, setValue] = useState('');
-  const [unit, setUnit] = useState(units[0]);
-  function switchUnit(next) {
-    const base = convert(value, unit);
-    setValue(base ? String(Math.round(base / convert(1, next) * 10) / 10) : '');
-    setUnit(next);
-  }
-  return (
-    <div>
-      <label htmlFor={`pd-${label}`}>{label}</label>
-      <div className="pd-measure">
-        <input id={`pd-${label}`} type="number" min="1" step="0.1" inputMode="decimal" placeholder={placeholders[units.indexOf(unit)]}
-          value={value} onChange={(e) => { setValue(e.target.value); onChange(convert(e.target.value, unit)); }} />
-        <select aria-label={`${label} unit`} value={unit} onChange={(e) => switchUnit(e.target.value)}>
-          {units.map((u) => <option key={u}>{u}</option>)}
-        </select>
-      </div>
-    </div>
-  );
-}
-
-function FitCard({ onSelect }) {
-  const [height, setHeight] = useState(0);
-  const [weight, setWeight] = useState(0);
-  const card = useRef(null);
-  const fit = height && weight ? recommendSize(height, weight) : null;
-  return (
-    <details className="pd-fit" ref={card}>
-      <summary><Icon path="M2 16 16 2l6 6L8 22zM6 12l2 2m1-5 3 3m0-6 2 2" />Find your size</summary>
-      <div className="pd-fit-body">
-        <div className="pd-fields">
-          <Measure label="Height" units={['cm', 'in']} onChange={setHeight} placeholders={['175', '69']} convert={toCm} />
-          <Measure label="Weight" units={['kg', 'lb']} onChange={setWeight} placeholders={['72', '160']} convert={toKg} />
-        </div>
-        <div className="pd-estimate" aria-live="polite">
-          {!fit ? 'Enter your height and weight for a size estimate.' : fit.error || (
-            fit.tooBig || fit.chest > fit.chartChest
-              ? <p>Above our standard range. <a href="/contact-us">Ask about custom sizing</a>.</p>
-              : <>
-                <p>Estimated size <strong>{fit.size}</strong> · {fit.chest}″ chest</p>
-                <button type="button" onClick={() => {
-                  onSelect(fit.size);
-                  card.current.open = false;
-                  card.current.querySelector('summary').focus();
-                }}>Use size {fit.size}</button>
-              </>
-          )}
-        </div>
-      </div>
-    </details>
   );
 }
 
@@ -174,7 +120,18 @@ export default function ProductView({ product }) {
         <p className="pd-hint" aria-live="polite">
           {status === 'missing' ? <strong>Please select a size first.</strong> : 'Chest in inches. Between sizes? Choose the larger size.'}
         </p>
-        <FitCard onSelect={chooseSize} />
+        <SizeAdvisor
+          product={product}
+          onSelect={chooseSize}
+          onAdd={async (next) => {
+            chooseSize(next);
+            await addCatalogItem({
+              slug, name, price, size: next, quantity, colorName,
+              image: product.views.find((item) => item.src)?.src || '',
+            });
+            setStatus('added');
+          }}
+        />
         <div className="pd-purchase">
           <div className="pd-stepper" role="group" aria-label="Quantity">
             <button type="button" aria-label="Decrease quantity" disabled={quantity === 1 || status === 'adding'}

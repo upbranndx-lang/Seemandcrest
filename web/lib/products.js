@@ -1,4 +1,4 @@
-import { CATEGORIES } from './categories';
+import { CATEGORIES, renderForStyle } from './categories';
 import { SEED } from './seed';
 import { COL, DEF, jsvg } from './jacket';
 
@@ -29,6 +29,7 @@ function seoFromLive(live) {
     ogDescription: live?.og_description || '',
     schemaJson: live?.schema_json || '',
     features: featureList(live?.features),
+    faqs: Array.isArray(live?.faqs) ? live.faqs : [],
   };
 }
 
@@ -56,6 +57,10 @@ export function catalogCard(live, local) {
 
 function categoryForLive(live) {
   if (live.category && CATEGORIES[live.category]) return CATEGORIES[live.category];
+  if (live.category) {
+    const name = live.category.split('/').pop().replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+    return { slug: live.category, name, render: renderForStyle(live.style), parent: live.category.includes('/') ? { name: live.category.split('/')[0].replace(/-/g, ' '), href: `/${live.category.split('/')[0]}` } : null };
+  }
   if (live.style === 'bomber') return CATEGORIES['bomber-jackets'];
   if (live.style === 'puffer') return CATEGORIES['puffer-jackets'];
   if (live.style === 'denim') return CATEGORIES['denim-jackets'];
@@ -81,6 +86,8 @@ export function productFromLive(live) {
     categoryHref: href,
     parent: category.parent || null,
     designHref: category.design || (String(category.slug).startsWith('varsity') ? '/design-your-own/varsity-jackets' : null),
+    style: live.style || 'varsity',
+    category: live.category || category.slug,
     bullets: featureList(live.features).length ? featureList(live.features) : [
       card.mat,
       `${card.colorName} colourway`,
@@ -125,6 +132,8 @@ export function applyLiveProduct(product, live) {
     material,
     colorName,
     color: product.color || COL[colorName] || '#14110f',
+    style: live.style || product.style || 'varsity',
+    category: live.category || product.category,
     bullets: featureList(live.features).length ? featureList(live.features) : [
       material,
       `${colorName} colourway`,
@@ -154,6 +163,7 @@ export function findProduct(slug) {
         categoryHref: `/${category.slug}`,
         parent: category.parent || null,
         designHref: category.design || (category.slug.startsWith('varsity') ? DESIGN : null),
+        style: category.slug.includes('bomber') ? 'bomber' : category.slug.includes('puffer') ? 'puffer' : category.slug.includes('denim') ? 'denim' : 'varsity',
         bullets: [
           product.mat,
           `${product.colorName} colourway`,

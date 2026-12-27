@@ -3,9 +3,12 @@ import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
 import Reveal from '../../../components/Reveal';
 import ProductView from '../../../components/ProductView';
+import ProductFaqs from '../../../components/ProductFaqs';
 import ProductReviews from '../../../components/ProductReviews';
-import { allProductSlugs, findProduct, productFromLive } from '../../../lib/products';
-import { fetchProduct, fetchReviews } from '../../../lib/api';
+import RelatedProducts from '../../../components/RelatedProducts';
+import { allProductSlugs, catalogCard, findProduct, productFromLive } from '../../../lib/products';
+import { shownProductFaqs } from '../../../lib/productFaqs';
+import { fetchCategory, fetchProduct, fetchProducts, fetchReviews } from '../../../lib/api';
 import { SITE, socialMeta } from '../../../lib/seo';
 import './product-page.css';
 
@@ -65,11 +68,36 @@ export default async function ProductPage({ params }) {
   const { slug } = await params;
   const product = await loadProduct(slug);
   if (!product) notFound();
+  const categoryPath = String(product.categoryHref || '').replace(/^\//, '');
+  if (categoryPath) {
+    try {
+      const category = await fetchCategory(categoryPath);
+      if (category?.name) {
+        product.categoryName = category.name;
+        product.categoryHref = `/${category.path}`;
+        if (category.parent_path) product.parent = { name: product.parent?.name || category.parent_path, href: `/${category.parent_path}` };
+      }
+    } catch {}
+  }
   let reviews = [];
   try {
     reviews = await fetchReviews({ product: slug });
   } catch {
     reviews = [];
+  }
+  const faqs = shownProductFaqs(product);
+  const relatedPath = product.category || categoryPath;
+  let related = [];
+  if (relatedPath) {
+    try {
+      const rows = await fetchProducts({ category: relatedPath });
+      related = (rows || [])
+        .filter((row) => row.slug !== slug)
+        .slice(0, 4)
+        .map((row) => catalogCard(row));
+    } catch {
+      related = [];
+    }
   }
 
   const crumbs = [
@@ -130,32 +158,11 @@ export default async function ProductPage({ params }) {
     {
       '@context': 'https://schema.org',
       '@type': 'FAQPage',
-      mainEntity: [
-        {
-          '@type': 'Question',
-          name: `How do I choose a size for the ${product.name}?`,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Each size shows the chest measurement it fits. Use the size guide for chest, shoulder, sleeve, and length, or enter height and weight for an estimate.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'How long does production take?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'This jacket is made to order. Production usually takes 10–12 days after you approve the proof, then shipping takes 3–10 business days.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Can I customize this jacket?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Yes. You can add a name, patches, or a team logo. There is no minimum order.',
-          },
-        },
-      ],
+      mainEntity: faqs.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: { '@type': 'Answer', text: item.a },
+      })),
     },
   ];
 
@@ -177,7 +184,14 @@ export default async function ProductPage({ params }) {
         </div>
         <ProductView product={product} />
         <div className="wrap">
+          <ProductFaqs faqs={faqs} />
           <ProductReviews slug={slug} name={product.name} initialReviews={reviews} />
+          <RelatedProducts
+            products={related}
+            categoryName={product.categoryName}
+            categoryHref={product.categoryHref}
+            style={product.style}
+          />
         </div>
       </main>
       <Footer />

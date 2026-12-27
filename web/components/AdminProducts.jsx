@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, IconButton, ListFoot, money, PAGE_SIZE } from './admin-ui';
 
-const CATEGORIES = [
+const FALLBACK_CATEGORIES = [
   ['varsity-jackets', 'Varsity Jackets'],
   ['varsity-jackets/wool-leather', 'Varsity: Wool Leather'],
   ['varsity-jackets/all-wool', 'Varsity: All Wool'],
@@ -22,7 +22,7 @@ const EMPTY = {
   slug: '', name: '', category: 'varsity-jackets', leather: 'cow', leather_label: '', color_name: '',
   price: '', rating: '4.5', reviews: '0', featured: false, active: true, sort: '0',
   sku: '', description: '', seo_title: '', seo_description: '', seo_keywords: '',
-  image_alt: '', og_title: '', og_description: '', schema_json: '', features: '',
+  image_alt: '', og_title: '', og_description: '', schema_json: '', features: '', faqs: [],
 };
 const SITE = String(process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '');
 const MAX_IMAGES = 8;
@@ -31,6 +31,10 @@ const MAX_BYTES = 4 * 1024 * 1024; // Vercel refuses request bodies over 4.5 MB
 
 const slugify = (name) => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-+|-+$/g, '');
 const imagesOf = (product) => (Array.isArray(product?.images) ? product.images : []);
+const faqRows = (value) => (Array.isArray(value) ? value : []).map((item) => ({
+  q: String(item?.q || ''),
+  a: String(item?.a || ''),
+}));
 const altsOf = (product) => (product?.image_alts && typeof product.image_alts === 'object' && !Array.isArray(product.image_alts) ? product.image_alts : {});
 const bySort = (a, b) => a.sort - b.sort || a.name.localeCompare(b.name);
 const toForm = (product) => ({
@@ -46,6 +50,7 @@ const toForm = (product) => ({
   og_description: product.og_description || '',
   schema_json: product.schema_json || '',
   features: product.features || '',
+  faqs: faqRows(product.faqs),
 });
 const countClass = (value, good) => (value.length > good ? 'admin-seo-count over' : 'admin-seo-count');
 const toBody = ({ slug, ...form }, imageAlts, firstUrl) => ({
@@ -56,6 +61,7 @@ const toBody = ({ slug, ...form }, imageAlts, firstUrl) => ({
   sort: Number(form.sort),
   image_alts: imageAlts,
   image_alt: (firstUrl && imageAlts[firstUrl]) || form.image_alt || '',
+  faqs: faqRows(form.faqs).map((item) => ({ q: item.q.trim(), a: item.a.trim() })).filter((item) => item.q && item.a),
 });
 
 // Phone photos are often over the upload limit, so large ones are scaled down first.
@@ -183,8 +189,9 @@ function Images({ product, pending, setPending, alts, setAlts, api, upload, run,
   );
 }
 
-function ProductEditor({ product, close, onSaved, ...page }) {
+function ProductEditor({ product, close, onSaved, categories, ...page }) {
   const { api, upload, run, busy } = page;
+  const options = categories?.length ? categories : FALLBACK_CATEGORIES;
   const [form, setForm] = useState(product ? toForm(product) : EMPTY);
   const [ownSlug, setOwnSlug] = useState(false);
   const [pending, setPending] = useState([]);
@@ -213,6 +220,8 @@ function ProductEditor({ product, close, onSaved, ...page }) {
           throw new Error('Schema must be valid JSON.');
         }
       }
+      const incomplete = faqRows(form.faqs).some((item) => (item.q.trim() && !item.a.trim()) || (!item.q.trim() && item.a.trim()));
+      if (incomplete) throw new Error('Each FAQ needs both a question and an answer.');
       if (product) {
         const { product: saved } = await api(`/api/admin/products/${encodeURIComponent(product.slug)}`, 'PATCH', toBody(form, alts, imagesOf(product)[0]));
         onSaved(saved, false);
@@ -266,7 +275,7 @@ function ProductEditor({ product, close, onSaved, ...page }) {
           <label>
             Category
             <select value={form.category} onChange={set('category')}>
-              {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label>Price in USD<input type="number" min="1" max="20000" value={form.price} onChange={set('price')} required /></label>
@@ -294,6 +303,54 @@ function ProductEditor({ product, close, onSaved, ...page }) {
           <textarea value={form.features} onChange={set('features')} maxLength={2000} rows={5} placeholder={'One feature per line\nMelton wool body\nCowhide sleeves\nMade to order, sizes XS–6XL'} />
           <span className="admin-muted">Each line becomes one feature on the product page.</span>
         </label>
+        <section className="admin-seo">
+          <h2>FAQs</h2>
+          <p className="admin-muted">These questions appear on the product page, above the reviews. Leave this empty to show the store’s default FAQs.</p>
+          {form.faqs.map((item, index) => (
+            <div className="admin-faq" key={index}>
+              <label>
+                Question
+                <input
+                  value={item.q}
+                  maxLength={160}
+                  onChange={(e) => setForm((old) => ({
+                    ...old,
+                    faqs: old.faqs.map((row, i) => (i === index ? { ...row, q: e.target.value } : row)),
+                  }))}
+                />
+              </label>
+              <label>
+                Answer
+                <textarea
+                  value={item.a}
+                  maxLength={800}
+                  rows={3}
+                  onChange={(e) => setForm((old) => ({
+                    ...old,
+                    faqs: old.faqs.map((row, i) => (i === index ? { ...row, a: e.target.value } : row)),
+                  }))}
+                />
+              </label>
+              <button
+                type="button"
+                className="admin-btn"
+                onClick={() => setForm((old) => ({ ...old, faqs: old.faqs.filter((_, i) => i !== index) }))}
+              >
+                Remove FAQ
+              </button>
+            </div>
+          ))}
+          <div className="admin-row-actions">
+            <button
+              type="button"
+              className="admin-btn"
+              disabled={form.faqs.length >= 12}
+              onClick={() => setForm((old) => ({ ...old, faqs: [...old.faqs, { q: '', a: '' }] }))}
+            >
+              Add FAQ
+            </button>
+          </div>
+        </section>
         <div className="admin-checks">
           <label><input type="checkbox" checked={form.active} onChange={set('active')} />Visible in the store</label>
           <label><input type="checkbox" checked={form.featured} onChange={set('featured')} />Featured on the homepage</label>
@@ -373,9 +430,19 @@ export default function AdminProducts(admin) {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
+  const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
 
   useEffect(() => {
-    run(async () => setRows((await api('/api/admin/products')).products));
+    run(async () => {
+      const [productData, categoryData] = await Promise.all([
+        api('/api/admin/products'),
+        api('/api/admin/categories').catch(() => ({ categories: [] })),
+      ]);
+      setRows(productData.products);
+      if (categoryData.categories?.length) {
+        setCategories(categoryData.categories.map((item) => [item.path, item.parent_path ? `${item.name}` : item.name]));
+      }
+    });
   }, [reloads]);
 
   const visible = useMemo(() => {
@@ -399,7 +466,7 @@ export default function AdminProducts(admin) {
   }, `${product.name} deleted.`);
 
   if (open) {
-    return <ProductEditor key={open} {...admin} product={open === 'new product' ? null : rows.find((row) => row.slug === open)} close={() => setOpen('')} onSaved={onSaved} />;
+    return <ProductEditor key={open} {...admin} categories={categories} product={open === 'new product' ? null : rows.find((row) => row.slug === open)} close={() => setOpen('')} onSaved={onSaved} />;
   }
   const shown = Math.min(page, Math.ceil((visible?.length || 1) / PAGE_SIZE));
   return (
@@ -410,7 +477,7 @@ export default function AdminProducts(admin) {
           <input type="search" aria-label="Search products" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Name, color, or material" />
           <select aria-label="Filter by category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
             <option value="">All categories</option>
-            {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           <button type="button" className="admin-btn primary" onClick={() => setOpen('new product')} disabled={!rows}>+ Add product</button>
         </div>
@@ -428,7 +495,7 @@ export default function AdminProducts(admin) {
                       <div><strong>{product.name}</strong><small>{product.leather_label} · {product.color_name}</small></div>
                     </div>
                   </td>
-                  <td>{CATEGORIES.find(([value]) => value === product.category)?.[1] || product.category}</td>
+                  <td>{categories.find(([value]) => value === product.category)?.[1] || product.category}</td>
                   <td>{money(product.price)}</td>
                   <td>{product.featured ? 'Featured' : '—'}</td>
                   <td><span className={`admin-badge ${product.active ? 'visible' : 'hidden'}`}>{product.active ? 'Visible' : 'Hidden'}</span></td>

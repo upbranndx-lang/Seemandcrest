@@ -1,12 +1,18 @@
 const BRANDS = [
-  { name: 'Northline Club', src: '/images/brands/northline-club.png' },
-  { name: 'Cedar & Hide', src: '/images/brands/cedar-hide.png' },
-  { name: 'Harbor Row', src: '/images/brands/harbor-row.png' },
-  { name: 'Red Oak Goods', src: '/images/brands/red-oak-goods.png' },
-  { name: 'Pine Street', src: '/images/brands/pine-street.png' },
-  { name: 'Lakeshore Co.', src: '/images/brands/lakeshore-co.png' },
-  { name: 'Maple Yard', src: '/images/brands/maple-yard.png' },
-  { name: 'Iron Twill', src: '/images/brands/iron-twill.png' },
+  { name: 'Westbrook Academy', src: '/images/brands/westbrook_academy.png' },
+  { name: 'UrbanFit', src: '/images/brands/urbanfit.png' },
+  { name: 'Titans Basketball', src: '/images/brands/titans_basketball.png' },
+  { name: 'ThreadCo', src: '/images/brands/threadco.png' },
+  { name: 'Taco Town', src: '/images/brands/taco_town.png' },
+  { name: 'Summit Sports Club', src: '/images/brands/summit_sports_club.png' },
+  { name: 'Riverview High School', src: '/images/brands/riverview_high_school.png' },
+  { name: 'Combaxx Fitness', src: '/images/brands/COMBAXX_FITNESS_black_transparent.png' },
+  { name: 'Riverside Basketball', src: '/images/brands/riverside_basketball.png' },
+  { name: 'ProSports Club', src: '/images/brands/prosports_club.png' },
+  { name: 'Pizza Zone', src: '/images/brands/pizza_zone.png' },
+  { name: 'NovaWear', src: '/images/brands/novawear.png' },
+  { name: 'Lakeside College', src: '/images/brands/lakeside_college.png' },
+  { name: 'Burger Hub', src: '/images/brands/burger_hub.png' },
 ];
 
 function LogoRow({ hidden }) {

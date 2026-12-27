@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { CATEGORIES } from '../lib/categories';
+import { CATEGORIES, renderForStyle } from '../lib/categories';
 import { catalogCard, productHref } from '../lib/products';
 import { fetchProducts } from '../lib/api';
 
@@ -11,16 +11,13 @@ const SORTS = [
   ['rating', 'Top rated'],
 ];
 
-function Stars({ value }) {
-  return (
-    <span className="cg-stars" aria-label={`${value} out of 5 stars`}>
-      <span style={{ width: `${(value / 5) * 100}%` }} />
-    </span>
-  );
-}
-
-export default function CategoryGrid({ slug }) {
-  const cat = CATEGORIES[slug];
+export default function CategoryGrid({ slug, category }) {
+  const local = CATEGORIES[slug];
+  const cat = {
+    short: category?.short || local?.short || 'jacket',
+    products: category?.products || local?.products || [],
+    render: local?.render || renderForStyle(category?.style),
+  };
   const [mat, setMat] = useState('All');
   const [sort, setSort] = useState('featured');
   const [live, setLive] = useState(null);
@@ -63,70 +60,55 @@ export default function CategoryGrid({ slug }) {
   }, [products, mat, sort]);
 
   return (
-    <section className="cg" aria-labelledby="cg-heading">
+    <section className="cg" aria-label={`${cat.short} jackets`}>
       <div className="cg-bar">
-        <h2 id="cg-heading">Popular {cat.short.toLowerCase()} jackets</h2>
+        <div className="cg-chips" role="group" aria-label="Filter by material">
+          {mats.map(([m]) => (
+            <button
+              key={m}
+              type="button"
+              className={m === mat ? 'on' : undefined}
+              aria-pressed={m === mat}
+              onClick={() => setMat(m)}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
         <div className="cg-tools">
-          <div className="cg-chips" role="group" aria-label="Filter by material">
-            {mats.map(([m, n]) => (
-              <button
-                key={m}
-                type="button"
-                className={m === mat ? 'on' : undefined}
-                aria-pressed={m === mat}
-                onClick={() => setMat(m)}
-              >
-                {m} <span>{n}</span>
-              </button>
-            ))}
-          </div>
+          <p className="cg-count" aria-live="polite">{list.length} {list.length === 1 ? 'item' : 'items'}</p>
           <label className="cg-sort">
-            <span className="sr-only">Sort by</span>
+            <span>Sort By</span>
             <select value={sort} onChange={(e) => setSort(e.target.value)}>
               {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
         </div>
       </div>
-      <p className="cg-count" aria-live="polite">{list.length} {list.length === 1 ? 'jacket' : 'jackets'}</p>
 
-      <div className="pgrid cg-grid">
-        {list.map((p) => (
-          <article key={p.slug} className="product cg-card">
-            <a
-              className="product-media"
-              href={productHref(p.slug)}
-              aria-label={`View ${p.name}`}
-            >
-              <span className="cg-tag">{p.mat}</span>
-              {p.images?.[0] ? (
-                <img className="product-photo" src={p.images[0]} alt={p.image_alts?.[p.images[0]] || p.image_alt || p.name} />
-              ) : (
-                <div className="pv" dangerouslySetInnerHTML={{ __html: cat.render(p) }} />
-              )}
-            </a>
-            <h3 className="product-name"><a href={productHref(p.slug)}>{p.name}</a></h3>
-            <p className="product-meta">{p.mat} · {p.colorName} · XS–6XL</p>
-            <div className="product-row">
-              <span className="product-price">${p.price}</span>
-              <span className="product-rating">
-                {p.reviews ? (
+      {list.length ? null : <p className="cg-empty">No jackets in this category yet.</p>}
+      <div className="cg-grid">
+        {list.map((p) => {
+          const photo = p.images?.[0];
+          const hover = p.images?.[1];
+          return (
+            <article key={p.slug} className="cg-card">
+              <a className="cg-media" href={productHref(p.slug)} aria-label={`View ${p.name}`}>
+                {photo ? (
                   <>
-                    <Stars value={p.rating} /> {Number(p.rating).toFixed(1)} ({p.reviews})
+                    <img className="cg-photo" src={photo} alt={p.image_alts?.[photo] || p.image_alt || p.name} />
+                    {hover ? <img className="cg-photo cg-photo-hover" src={hover} alt="" /> : null}
                   </>
                 ) : (
-                  'No reviews yet'
+                  <div className="pv" dangerouslySetInnerHTML={{ __html: cat.render(p) }} />
                 )}
-              </span>
-            </div>
-            <a className="btn cg-cta" href={productHref(p.slug)}>
-              View this jacket
-            </a>
-            {cat.design ? (
-              <a className="product-cta" href={cat.design}>Customize in design lab →</a>
-            ) : null}
-          </article>
-        ))}
+              </a>
+              <h2 className="cg-name"><a href={productHref(p.slug)}>{p.name}</a></h2>
+              <p className="cg-meta">{p.colorName}</p>
+              <p className="cg-price">${p.price}</p>
+            </article>
+          );
+        })}
       </div>
     </section>
   );

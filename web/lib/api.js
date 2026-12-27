@@ -21,6 +21,17 @@ export async function fetchReviews(params = {}) {
     ? { ...review, image_url: `${API}${review.image_url}` }
     : review);
 }
+export async function fetchCategories() {
+  const r = await fetch(`${API}/api/categories`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('categories');
+  return (await r.json()).categories || [];
+}
+export async function fetchCategory(path) {
+  const r = await fetch(`${API}/api/category?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('category');
+  return (await r.json()).category;
+}
 export async function fetchProduct(slug) {
   const r = await fetch(`${API}/api/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
   if (r.status === 404) return null;

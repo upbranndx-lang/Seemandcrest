@@ -109,6 +109,31 @@ html:has(.pd-lightbox[open]) { overflow: hidden; }
 .pd-more p, .pd-more ul { white-space: pre-line; margin-bottom: 7px; color: var(--ink-2); line-height: 1.7; }
 .pd-more ul { padding-left: 18px; }
 .pd-contact { display: inline-block; margin-top: 15px; font-size: 13px; }
+.pp-faq,
+.pp-related {
+  margin: clamp(36px, 6vw, 76px) 0;
+  padding-top: clamp(28px, 4vw, 48px);
+  border-top: 1px solid #dfdedb;
+}
+.pp-faq h2,
+.pp-related h2 {
+  margin: 0 0 18px;
+  color: #191816;
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.pp-faq .faq { margin-top: 4px; }
+.pp-related-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.pp-related-head h2 { margin: 0; }
+.pp-related-head a { color: #191816; font-size: 14px; }
+.pp-related .cg-name { font-size: 14px; font-weight: 500; }
 @media (max-width: 820px) {
   .home-glass .pp-page > .pd-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 14px; }
   .pd-gallery { position: static; }

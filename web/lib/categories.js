@@ -470,6 +470,13 @@ CATEGORIES['varsity-jackets'] = {
   ],
 };
 
+export function renderForStyle(style) {
+  if (style === 'bomber') return bomberSvg;
+  if (style === 'puffer') return pufferSvg;
+  if (style === 'denim') return denimSvg;
+  return varsitySvg;
+}
+
 export const VARSITY_TYPE_SLUGS = VARSITY_TYPES.map((t) => t.type);
 export const VARSITY_MENU = VARSITY_TYPES.map((t) => [t.label, `/varsity-jackets/${t.type}`]);
 

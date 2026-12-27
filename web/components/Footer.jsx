@@ -1,13 +1,17 @@
-import { DESIGN, menu } from '../lib/menus';
+import { DESIGN, menu, menusWithCategories } from '../lib/menus';
+import { fetchCategories } from '../lib/api';
 import { CONTACT_EMAIL as mail } from '../lib/config';
 import NewsletterForm from './NewsletterForm';
 
 const WA = process.env.NEXT_PUBLIC_WHATSAPP || '';
 
-const varsity = menu('Varsity Jackets');
-const others = menu('Other Styles');
-const design = menu('Design Your Own');
-const support = menu('Support');
+async function footerMenus() {
+  try {
+    return menusWithCategories(await fetchCategories());
+  } catch {
+    return null;
+  }
+}
 
 const HELP = [
   ['Shipping', '/shipping'],
@@ -46,7 +50,12 @@ function PayIcon({ name, children }) {
   );
 }
 
-export default function Footer() {
+export default async function Footer() {
+  const menus = await footerMenus();
+  const varsity = (menus || []).find((item) => item.label === 'Varsity Jackets') || menu('Varsity Jackets');
+  const others = (menus || []).find((item) => item.label === 'Other Styles') || menu('Other Styles');
+  const design = menu('Design Your Own');
+  const support = menu('Support');
   return (
     <footer className="site-footer">
       <div className="wrap">
@@ -72,7 +81,7 @@ export default function Footer() {
         <div className="ft">
           <div className="ft-brand">
             <a className="logo" href="/">
-              <img src="/images/logo.png" alt="Seam & Crest" />
+              <img src="/images/logo-white.png" alt="Seam & Crest" />
             </a>
             <p className="blurb">
               Custom varsity, bomber, puffer and denim jackets — designed online, made to order.

@@ -9,6 +9,8 @@ import { DesignerItem, designerPrice } from './designer-price.js';
 import { db, checkConnection } from './supabase.js';
 import { mailConfigured, mailCustomer, notify } from './mail.js';
 import { approvedRatings, registerReviews } from './reviews.js';
+import { CATEGORY_SEED } from './category-seed.js';
+import { sanitizeCategoryHtml } from './category-html.js';
 
 const { PORT = 4000 } = process.env;
 const ORIGINS = String(process.env.FRONTEND_URL || process.env.CORS_ORIGIN || '')
@@ -33,7 +35,7 @@ const needDb = (_req, res, next) => (db ? next() : res.status(503).json({ error:
 const dbFail = (res, error, fallback) => {
   console.error(error);
   if (error?.code === '42P01' || error?.code === 'PGRST205') {
-    return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, and supabase/reviews.sql in the Supabase SQL editor.' });
+    return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, supabase/reviews.sql, and supabase/categories.sql in the Supabase SQL editor.' });
   }
   if (error?.code === '42703' || error?.code === 'PGRST204') {
     return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql, supabase/accounts.sql, supabase/product-seo.sql, and supabase/product-reviews.sql in the Supabase SQL editor.' });
@@ -143,7 +145,35 @@ async function pricedCatalog(items) {
   return lines;
 }
 
-const PRODUCT_COLS = 'slug,name,style,leather,leather_label,color_name,price,rating,reviews,category,featured,sort,images,sku,description,seo_title,seo_description,seo_keywords,image_alt,og_title,og_description,image_alts,schema_json,features';
+const PRODUCT_COLS_BASE = 'slug,name,style,leather,leather_label,color_name,price,rating,reviews,category,featured,sort,images,sku,description,seo_title,seo_description,seo_keywords,image_alt,og_title,og_description,image_alts,schema_json,features';
+const PRODUCT_COLS = `${PRODUCT_COLS_BASE},faqs`;
+const missingFaqs = (error) => error?.code === '42703' && String(error.message || '').includes('faqs');
+const asFaqs = (value) => {
+  let rows = value;
+  if (typeof value === 'string') {
+    try { rows = JSON.parse(value); } catch { rows = []; }
+  }
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .map((item) => ({
+      q: String(item?.q || '').trim().slice(0, 160),
+      a: String(item?.a || '').trim().slice(0, 800),
+    }))
+    .filter((item) => item.q && item.a)
+    .slice(0, 12);
+};
+const withFaqs = (product) => (product ? { ...product, faqs: asFaqs(product.faqs) } : product);
+const fillFaqs = (data) => (Array.isArray(data) ? data.map(withFaqs) : withFaqs(data));
+async function selectProducts(cols, run) {
+  let result = await run(cols);
+  if (missingFaqs(result.error) && String(cols).includes('faqs')) {
+    result = await run(String(cols).replace(/,faqs\b/, ''));
+    if (!result.error) result = { ...result, data: Array.isArray(result.data) ? result.data.map((row) => ({ ...row, faqs: [] })) : (result.data ? { ...result.data, faqs: [] } : result.data) };
+  } else if (!result.error) {
+    result = { ...result, data: fillFaqs(result.data) };
+  }
+  return result;
+}
 const IMAGE_BUCKET = 'product-images';
 const IMAGE_TYPES = {
   'image/jpeg': 'jpg',
@@ -186,12 +216,105 @@ const PRODUCT_CATEGORIES = [
   'varsity-jackets/fleece',
   'varsity-jackets/cotton-twill',
 ];
-const styleForCategory = (category) => {
-  if (category === 'bomber-jackets') return 'bomber';
-  if (category === 'puffer-jackets') return 'puffer';
-  if (category === 'denim-jackets') return 'denim';
+const CATEGORY_COLS = 'path,slug,parent_path,name,short,intro,content,seo_title,seo_description,seo_keywords,og_title,og_description,schema_json,style,sort,active,created_at,updated_at';
+const CATEGORY_COLS_BASE = 'path,slug,parent_path,name,short,intro,content,seo_title,seo_description,seo_keywords,og_title,og_description,style,sort,active,created_at,updated_at';
+const missingSchema = (error) => error?.code === '42703' && String(error.message || '').includes('schema_json');
+const CATEGORY_STYLES = ['varsity', 'bomber', 'puffer', 'denim'];
+const RESERVED_PATHS = new Set([
+  'about', 'admin', 'api', 'bulk-orders', 'cart', 'checkout', 'contact-us', 'customer-photos',
+  'design-your-own', 'faqs', 'forgot-password', 'how-to-customize', 'login', 'materials-colors',
+  'patches-embroidery', 'privacy', 'products', 'profile', 'reset-password', 'returns', 'reviews',
+  'shipping', 'signup', 'size-guide', 'terms', 'track-order',
+]);
+const pathPart = z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(2).max(80);
+const categoryPath = (value) => String(value || '').trim().toLowerCase();
+const fallbackStyle = (category) => {
+  if (category === 'bomber-jackets' || category.startsWith('bomber-jackets/')) return 'bomber';
+  if (category === 'puffer-jackets' || category.startsWith('puffer-jackets/')) return 'puffer';
+  if (category === 'denim-jackets' || category.startsWith('denim-jackets/')) return 'denim';
   return 'varsity';
 };
+const missingCategories = (error) => error?.code === '42P01' || error?.code === 'PGRST205';
+async function ensureCategories() {
+  const { data, error } = await db.from('categories').select('path').limit(1);
+  if (error) throw error;
+  if (data?.length) return;
+  const parents = CATEGORY_SEED.filter((row) => !row.parent_path);
+  const children = CATEGORY_SEED.filter((row) => row.parent_path);
+  const first = await db.from('categories').insert(parents);
+  if (first.error) throw first.error;
+  const second = await db.from('categories').insert(children);
+  if (second.error) throw second.error;
+}
+async function loadCategories({ includeHidden = false } = {}) {
+  await ensureCategories();
+  let query = db.from('categories').select(CATEGORY_COLS).order('sort').order('name');
+  if (!includeHidden) query = query.eq('active', true);
+  let { data, error } = await query;
+  if (missingSchema(error)) {
+    query = db.from('categories').select(CATEGORY_COLS_BASE).order('sort').order('name');
+    if (!includeHidden) query = query.eq('active', true);
+    ({ data, error } = await query);
+    data = (data || []).map((row) => ({ ...row, schema_json: '' }));
+  }
+  if (error) throw error;
+  return data || [];
+}
+async function categoryRecord(path) {
+  await ensureCategories();
+  let { data, error } = await db.from('categories').select(CATEGORY_COLS).eq('path', path).maybeSingle();
+  if (missingSchema(error)) {
+    ({ data, error } = await db.from('categories').select(CATEGORY_COLS_BASE).eq('path', path).maybeSingle());
+    if (data) data = { ...data, schema_json: '' };
+  }
+  if (error) throw error;
+  return data;
+}
+async function styleForCategory(category) {
+  try {
+    const row = await categoryRecord(category);
+    if (row?.style && CATEGORY_STYLES.includes(row.style)) return row.style;
+  } catch (error) {
+    if (!missingCategories(error)) throw error;
+  }
+  return fallbackStyle(category);
+}
+async function categoryAllowed(category) {
+  try {
+    const row = await categoryRecord(category);
+    return Boolean(row);
+  } catch (error) {
+    if (missingCategories(error)) return PRODUCT_CATEGORIES.includes(category);
+    throw error;
+  }
+}
+const CategoryBody = z.object({
+  name: z.string().trim().min(2).max(80),
+  slug: pathPart,
+  parent_path: z.string().trim().toLowerCase().max(80).optional().default(''),
+  short: z.string().trim().max(40).optional().default(''),
+  intro: z.string().trim().max(600).optional().default(''),
+  content: z.string().max(50000).optional().default(''),
+  seo_title: z.string().trim().max(70).optional().default(''),
+  seo_description: z.string().trim().max(180).optional().default(''),
+  seo_keywords: z.string().trim().max(200).optional().default(''),
+  og_title: z.string().trim().max(70).optional().default(''),
+  og_description: z.string().trim().max(200).optional().default(''),
+  schema_json: z.string().max(8000).optional().default('').refine((value) => {
+    const text = value.trim();
+    if (!text) return true;
+    try {
+      const parsed = JSON.parse(text);
+      return Boolean(parsed) && typeof parsed === 'object';
+    } catch {
+      return false;
+    }
+  }, 'Schema must be valid JSON'),
+  style: z.enum(CATEGORY_STYLES).optional().default('varsity'),
+  sort: z.number().int().min(0).max(10000).optional().default(0),
+  active: z.boolean().optional().default(true),
+});
+const CategoryPatch = CategoryBody.partial();
 const ProductBody = z.object({
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(2).max(80),
   name: z.string().trim().min(2).max(80),
@@ -201,7 +324,7 @@ const ProductBody = z.object({
   price: z.number().int().min(1).max(20000),
   rating: z.number().min(0).max(5).optional().default(4.5),
   reviews: z.number().int().min(0).max(100000).optional().default(0),
-  category: z.enum(PRODUCT_CATEGORIES),
+  category: z.string().trim().toLowerCase().min(2).max(80),
   featured: z.boolean().optional().default(false),
   sort: z.number().int().min(0).max(10000).optional().default(0),
   active: z.boolean().optional().default(true),
@@ -225,6 +348,10 @@ const ProductBody = z.object({
     }
   }, 'Schema must be valid JSON'),
   features: z.string().max(2000).optional().default(''),
+  faqs: z.array(z.object({
+    q: z.string().trim().min(2).max(160),
+    a: z.string().trim().min(2).max(800),
+  })).max(12).optional().default([]),
 });
 const ProductPatch = ProductBody.omit({ slug: true }).partial().extend({ images: z.array(z.string().max(500)).max(MAX_PRODUCT_IMAGES).optional() });
 registerReviews(app, { db, needDb, needAdmin, dbFail, rowId, notify });
@@ -258,12 +385,40 @@ app.get('/api/health', async (_req, res) => {
   res.status(c.ok ? 200 : 503).json({ ok: c.ok, db: c.ok, ...(c.ok ? {} : { error: c.error }) });
 });
 
+app.get('/api/categories', needDb, async (_req, res) => {
+  try {
+    res.json({ categories: await loadCategories() });
+  } catch (error) {
+    if (missingCategories(error)) return res.json({ categories: CATEGORY_SEED });
+    return dbFail(res, error, 'Could not load categories');
+  }
+});
+
+app.get('/api/category', needDb, async (req, res) => {
+  const path = categoryPath(req.query.path);
+  if (!path) return res.status(400).json({ error: 'Category path is required' });
+  try {
+    const category = await categoryRecord(path);
+    if (!category || !category.active) return res.status(404).json({ error: 'Category not found' });
+    res.json({ category });
+  } catch (error) {
+    if (missingCategories(error)) {
+      const category = CATEGORY_SEED.find((row) => row.path === path);
+      if (!category) return res.status(404).json({ error: 'Category not found' });
+      return res.json({ category });
+    }
+    return dbFail(res, error, 'Could not load category');
+  }
+});
+
 app.get('/api/products', needDb, async (req, res) => {
-  let q = db.from('products').select(PRODUCT_COLS).eq('active', true).order('sort');
-  if (req.query.style) q = q.eq('style', String(req.query.style));
-  if (req.query.category) q = q.eq('category', String(req.query.category));
-  if (req.query.featured === '1' || req.query.featured === 'true') q = q.eq('featured', true);
-  const { data, error } = await q;
+  const { data, error } = await selectProducts(PRODUCT_COLS, (cols) => {
+    let q = db.from('products').select(cols).eq('active', true).order('sort');
+    if (req.query.style) q = q.eq('style', String(req.query.style));
+    if (req.query.category) q = q.eq('category', String(req.query.category));
+    if (req.query.featured === '1' || req.query.featured === 'true') q = q.eq('featured', true);
+    return q;
+  });
   if (error) return dbFail(res, error, 'Could not load products');
   try {
     const stats = await statsBySlug((data || []).map((product) => product.slug));
@@ -274,11 +429,11 @@ app.get('/api/products', needDb, async (req, res) => {
 });
 
 app.get('/api/products/:slug', needDb, async (req, res) => {
-  const { data, error } = await db.from('products')
-    .select(PRODUCT_COLS)
+  const { data, error } = await selectProducts(PRODUCT_COLS, (cols) => db.from('products')
+    .select(cols)
     .eq('slug', String(req.params.slug))
     .eq('active', true)
-    .maybeSingle();
+    .maybeSingle());
   if (error) return dbFail(res, error, 'Could not load product');
   if (!data) return res.status(404).json({ error: 'Product not found' });
   try {
@@ -737,7 +892,7 @@ app.delete('/api/newsletter/:id', needDb, needAdmin, async (req, res) => {
 });
 
 app.get('/api/admin/products', needDb, needAdmin, async (_req, res) => {
-  const { data, error } = await db.from('products').select(ADMIN_PRODUCT_COLS).order('sort').order('name');
+  const { data, error } = await selectProducts(ADMIN_PRODUCT_COLS, (cols) => db.from('products').select(cols).order('sort').order('name'));
   if (error) return dbFail(res, error, 'Could not load products');
   res.json({ products: data });
 });
@@ -745,9 +900,11 @@ app.get('/api/admin/products', needDb, needAdmin, async (_req, res) => {
 app.post('/api/admin/products', needDb, needAdmin, async (req, res) => {
   const parsed = ProductBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'product'), details: parsed.error.flatten() });
-  const row = { ...parsed.data, style: styleForCategory(parsed.data.category) };
-  const { data, error } = await db.from('products').insert(row).select(ADMIN_PRODUCT_COLS).maybeSingle();
+  if (!(await categoryAllowed(parsed.data.category))) return res.status(400).json({ error: 'Choose a category that exists in the store' });
+  const row = { ...parsed.data, faqs: asFaqs(parsed.data.faqs), style: await styleForCategory(parsed.data.category) };
+  const { data, error } = await selectProducts(ADMIN_PRODUCT_COLS, (cols) => db.from('products').insert(row).select(cols).maybeSingle());
   if (error?.code === '23505') return res.status(409).json({ error: 'That product slug already exists' });
+  if (missingFaqs(error)) return res.status(503).json({ error: 'FAQ storage is not set up yet. Run the product FAQ SQL, then save again.' });
   if (error) return dbFail(res, error, 'Could not add product');
   res.status(201).json({ product: data });
 });
@@ -757,7 +914,10 @@ app.patch('/api/admin/products/:slug', needDb, needAdmin, async (req, res) => {
   const parsed = ProductPatch.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'product') });
   const patch = { ...parsed.data };
-  if (patch.category) patch.style = styleForCategory(patch.category);
+  if (patch.category) {
+    if (!(await categoryAllowed(patch.category))) return res.status(400).json({ error: 'Choose a category that exists in the store' });
+    patch.style = await styleForCategory(patch.category);
+  }
   if (!Object.keys(patch).length) return res.status(400).json({ error: 'No product changes sent' });
   if (patch.images || patch.image_alts) {
     const { data: current, error: loadError } = await db.from('products').select('images,image_alts').eq('slug', slug).maybeSingle();
@@ -771,7 +931,9 @@ app.patch('/api/admin/products/:slug', needDb, needAdmin, async (req, res) => {
       if (first) patch.image_alt = patch.image_alts[first] || '';
     }
   }
-  const { data, error } = await db.from('products').update(patch).eq('slug', slug).select(ADMIN_PRODUCT_COLS).maybeSingle();
+  if (patch.faqs) patch.faqs = asFaqs(patch.faqs);
+  const { data, error } = await selectProducts(ADMIN_PRODUCT_COLS, (cols) => db.from('products').update(patch).eq('slug', slug).select(cols).maybeSingle());
+  if (missingFaqs(error)) return res.status(503).json({ error: 'FAQ storage is not set up yet. Run the product FAQ SQL, then save again.' });
   if (error) return dbFail(res, error, 'Could not update product');
   if (!data) return res.status(404).json({ error: 'Product not found' });
   res.json({ product: data });
@@ -812,7 +974,7 @@ app.post('/api/admin/products/:slug/images', needDb, needAdmin, imageBody, async
   }
   const url = publicImageUrl(path);
   const next = [...images, url];
-  const { data, error } = await db.from('products').update({ images: next }).eq('slug', slug).select(ADMIN_PRODUCT_COLS).maybeSingle();
+  const { data, error } = await selectProducts(ADMIN_PRODUCT_COLS, (cols) => db.from('products').update({ images: next }).eq('slug', slug).select(cols).maybeSingle());
   if (error) {
     await db.storage.from(IMAGE_BUCKET).remove([path]);
     return dbFail(res, error, 'Could not save image');
@@ -832,10 +994,97 @@ app.delete('/api/admin/products/:slug/images', needDb, needAdmin, async (req, re
   const next = images.filter((item) => item !== url);
   const alts = { ...asAlts(product.image_alts) };
   delete alts[url];
-  const { data, error } = await db.from('products').update({ images: next, image_alts: alts, image_alt: alts[next[0]] || '' }).eq('slug', slug).select(ADMIN_PRODUCT_COLS).maybeSingle();
+  const { data, error } = await selectProducts(ADMIN_PRODUCT_COLS, (cols) => db.from('products').update({ images: next, image_alts: alts, image_alt: alts[next[0]] || '' }).eq('slug', slug).select(cols).maybeSingle());
   if (error) return dbFail(res, error, 'Could not remove image');
   await removeStoredImages([url]);
   res.json({ product: data });
+});
+
+app.get('/api/admin/categories', needDb, needAdmin, async (_req, res) => {
+  try {
+    res.json({ categories: await loadCategories({ includeHidden: true }) });
+  } catch (error) {
+    return dbFail(res, error, 'Could not load categories');
+  }
+});
+
+app.post('/api/admin/categories', needDb, needAdmin, async (req, res) => {
+  const parsed = CategoryBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'category'), details: parsed.error.flatten() });
+  const parent = parsed.data.parent_path || '';
+  const path = parent ? `${parent}/${parsed.data.slug}` : parsed.data.slug;
+  if (!parent && RESERVED_PATHS.has(parsed.data.slug)) return res.status(400).json({ error: 'That URL is already used by another page' });
+  if (parent) {
+    if (parent.includes('/')) return res.status(400).json({ error: 'A category can only sit under a top-level category' });
+    try {
+      const owner = await categoryRecord(parent);
+      if (!owner) return res.status(400).json({ error: 'Choose a parent category that exists' });
+    } catch (error) {
+      return dbFail(res, error, 'Could not add category');
+    }
+  }
+  const row = {
+    ...parsed.data,
+    path,
+    parent_path: parent || null,
+    short: parsed.data.short || parsed.data.name,
+    content: sanitizeCategoryHtml(parsed.data.content),
+    updated_at: new Date().toISOString(),
+  };
+  try {
+    await ensureCategories();
+    const { data, error } = await db.from('categories').insert(row).select(CATEGORY_COLS).maybeSingle();
+    if (error?.code === '23505') return res.status(409).json({ error: 'That category URL already exists' });
+    if (error) return dbFail(res, error, 'Could not add category');
+    res.status(201).json({ category: data });
+  } catch (error) {
+    return dbFail(res, error, 'Could not add category');
+  }
+});
+
+app.patch('/api/admin/categories', needDb, needAdmin, async (req, res) => {
+  const path = categoryPath(req.body?.path);
+  if (!path) return res.status(400).json({ error: 'Category path is required' });
+  const parsed = CategoryPatch.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'category') });
+  const patch = { ...parsed.data };
+  delete patch.slug;
+  delete patch.parent_path;
+  if (!Object.keys(patch).length) return res.status(400).json({ error: 'No category changes sent' });
+  if (patch.short === '') patch.short = patch.name || undefined;
+  if (patch.content !== undefined) patch.content = sanitizeCategoryHtml(patch.content);
+  patch.updated_at = new Date().toISOString();
+  try {
+    await ensureCategories();
+    const { data, error } = await db.from('categories').update(patch).eq('path', path).select(CATEGORY_COLS).maybeSingle();
+    if (error) return dbFail(res, error, 'Could not update category');
+    if (!data) return res.status(404).json({ error: 'Category not found' });
+    res.json({ category: data });
+  } catch (error) {
+    return dbFail(res, error, 'Could not update category');
+  }
+});
+
+app.delete('/api/admin/categories', needDb, needAdmin, async (req, res) => {
+  const path = categoryPath(req.query.path || req.body?.path);
+  if (!path) return res.status(400).json({ error: 'Category path is required' });
+  try {
+    await ensureCategories();
+    const current = await categoryRecord(path);
+    if (!current) return res.status(404).json({ error: 'Category not found' });
+    const children = await db.from('categories').select('path', { count: 'exact', head: true }).eq('parent_path', path);
+    if (children.error) return dbFail(res, children.error, 'Could not delete category');
+    if (children.count) return res.status(409).json({ error: 'Delete or move the categories inside this one first' });
+    const products = await db.from('products').select('slug', { count: 'exact', head: true }).eq('category', path);
+    if (products.error) return dbFail(res, products.error, 'Could not delete category');
+    if (products.count) return res.status(409).json({ error: 'Move or delete the products in this category first' });
+    const { data, error } = await db.from('categories').delete().eq('path', path).select('path').maybeSingle();
+    if (error) return dbFail(res, error, 'Could not delete category');
+    if (!data) return res.status(404).json({ error: 'Category not found' });
+    res.json({ ok: true, path: data.path });
+  } catch (error) {
+    return dbFail(res, error, 'Could not delete category');
+  }
 });
 
 app.listen(PORT, async () => {

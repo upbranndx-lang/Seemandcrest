@@ -31,3 +31,19 @@ export const MENUS = [
 ];
 
 export const menu = (label) => MENUS.find((m) => m.label === label);
+
+export function menusWithCategories(categories) {
+  if (!categories?.length) return MENUS;
+  const visible = categories.filter((item) => item.active !== false);
+  const varsityItems = visible
+    .filter((item) => item.parent_path === 'varsity-jackets')
+    .map((item) => [item.short || item.name, `/${item.path}`]);
+  const otherItems = visible
+    .filter((item) => !item.parent_path && item.path !== 'varsity-jackets')
+    .map((item) => [item.name, `/${item.path}`]);
+  return MENUS.map((entry) => {
+    if (entry.label === 'Varsity Jackets' && varsityItems.length) return { ...entry, items: varsityItems };
+    if (entry.label === 'Other Styles' && otherItems.length) return { ...entry, items: otherItems };
+    return entry;
+  });
+}

@@ -39,6 +39,7 @@ alter table products add column if not exists gtin text not null default '';
 alter table products add column if not exists mpn text not null default '';
 alter table products add column if not exists schema_json text not null default '';
 alter table products add column if not exists features text not null default '';
+alter table products add column if not exists faqs jsonb not null default '[]'::jsonb;
 
 create table if not exists orders (
   id bigint generated always as identity primary key,
