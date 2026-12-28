@@ -60,7 +60,7 @@ export default function Products() {
             const design = toDesign(p);
             const photo = Array.isArray(p.images) ? p.images[0] : '';
             return (
-              <article key={p.slug} className="product">
+              <article key={p.slug} className="product glass">
                 <a
                   className="product-media"
                   href={productHref(p.slug)}
@@ -82,22 +82,24 @@ export default function Products() {
                     </>
                   )}
                 </a>
-                <h3 className="product-name"><a href={productHref(p.slug)}>{p.name}</a></h3>
-                <p className="product-meta">{p.leather_label} · {p.color_name}</p>
-                <p className="product-rating" aria-label={p.reviews ? `${Number(p.rating).toFixed(1)} out of 5 stars from ${p.reviews} reviews` : 'No reviews yet'}>
-                  {p.reviews ? (
-                    <>
-                      <Stars value={p.rating} />
-                      <span>{Number(p.rating).toFixed(1)} ({p.reviews})</span>
-                    </>
-                  ) : (
-                    <span>No reviews yet</span>
-                  )}
-                </p>
-                <p className="product-price">From ${p.price}</p>
-                <a className="product-cta" href={productHref(p.slug)}>
-                  View this jacket
-                </a>
+                <div className="product-body">
+                  <h3 className="product-name"><a href={productHref(p.slug)}>{p.name}</a></h3>
+                  <p className="product-meta">{p.leather_label} · {p.color_name}</p>
+                  <p className="product-rating" aria-label={p.reviews ? `${Number(p.rating).toFixed(1)} out of 5 stars from ${p.reviews} reviews` : 'No reviews yet'}>
+                    {p.reviews ? (
+                      <>
+                        <Stars value={p.rating} />
+                        <span>{Number(p.rating).toFixed(1)} ({p.reviews})</span>
+                      </>
+                    ) : (
+                      <span>No reviews yet</span>
+                    )}
+                  </p>
+                  <div className="product-foot">
+                    <p className="product-price">From ${p.price}</p>
+                    <a className="product-cta" href={productHref(p.slug)}>View jacket</a>
+                  </div>
+                </div>
               </article>
             );
           })}

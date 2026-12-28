@@ -103,9 +103,22 @@ export default function CategoryGrid({ slug, category }) {
                   <div className="pv" dangerouslySetInnerHTML={{ __html: cat.render(p) }} />
                 )}
               </a>
-              <h2 className="cg-name"><a href={productHref(p.slug)}>{p.name}</a></h2>
-              <p className="cg-meta">{p.colorName}</p>
-              <p className="cg-price">${p.price}</p>
+              <div className="cg-body">
+                <h2 className="cg-name"><a href={productHref(p.slug)}>{p.name}</a></h2>
+                <p className="cg-meta">{[p.mat, p.colorName].filter(Boolean).join(' · ')}</p>
+                {p.reviews ? (
+                  <p className="cg-rating" aria-label={`${Number(p.rating).toFixed(1)} out of 5 stars from ${p.reviews} reviews`}>
+                    <span className="cg-stars" aria-hidden="true"><span style={{ width: `${((Number(p.rating) || 0) / 5) * 100}%` }} /></span>
+                    <span>{Number(p.rating).toFixed(1)} ({p.reviews})</span>
+                  </p>
+                ) : (
+                  <p className="cg-rating">No reviews yet</p>
+                )}
+                <div className="cg-foot">
+                  <p className="cg-price">${p.price}</p>
+                  <a className="cg-cta" href={productHref(p.slug)}>View jacket</a>
+                </div>
+              </div>
             </article>
           );
         })}

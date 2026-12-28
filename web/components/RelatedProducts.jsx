@@ -26,9 +26,22 @@ export default function RelatedProducts({ products, categoryName, categoryHref, 
                   <div className="pv" dangerouslySetInnerHTML={{ __html: render(product) }} />
                 )}
               </a>
-              <h3 className="cg-name"><a href={productHref(product.slug)}>{product.name}</a></h3>
-              <p className="cg-meta">{product.colorName}</p>
-              <p className="cg-price">${product.price}</p>
+              <div className="cg-body">
+                <h3 className="cg-name"><a href={productHref(product.slug)}>{product.name}</a></h3>
+                <p className="cg-meta">{[product.material || product.mat, product.colorName].filter(Boolean).join(' · ')}</p>
+                {product.reviews ? (
+                  <p className="cg-rating" aria-label={`${Number(product.rating).toFixed(1)} out of 5 stars from ${product.reviews} reviews`}>
+                    <span className="cg-stars" aria-hidden="true"><span style={{ width: `${((Number(product.rating) || 0) / 5) * 100}%` }} /></span>
+                    <span>{Number(product.rating).toFixed(1)} ({product.reviews})</span>
+                  </p>
+                ) : (
+                  <p className="cg-rating">No reviews yet</p>
+                )}
+                <div className="cg-foot">
+                  <p className="cg-price">${product.price}</p>
+                  <a className="cg-cta" href={productHref(product.slug)}>View jacket</a>
+                </div>
+              </div>
             </article>
           );
         })}

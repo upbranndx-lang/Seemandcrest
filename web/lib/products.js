@@ -37,18 +37,34 @@ export function featureList(value) {
   return String(value || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 20);
 }
 
+function localCatalogProduct(slug) {
+  for (const category of Object.values(CATEGORIES)) {
+    const product = category.products?.find((item) => item.slug === slug);
+    if (product) return product;
+  }
+  return null;
+}
+
+function colorFromName(name) {
+  if (!name) return '';
+  if (COL[name]) return COL[name];
+  const first = String(name).split(/[\/|,]/)[0].trim();
+  return COL[first] || '';
+}
+
 export function catalogCard(live, local) {
+  const base = local || localCatalogProduct(live.slug) || {};
   return {
-    ...(local || {}),
+    ...base,
     slug: live.slug,
-    name: live.name || local?.name,
-    price: live.price ?? local?.price,
-    rating: Number(live.rating ?? local?.rating ?? 4.5),
-    reviews: live.reviews ?? local?.reviews ?? 0,
-    colorName: live.color_name || local?.colorName,
-    mat: live.leather_label || local?.mat,
-    leather: live.leather || local?.leather,
-    color: local?.color || COL[live.color_name] || '#14110f',
+    name: live.name || base.name,
+    price: live.price ?? base.price,
+    rating: Number(live.rating ?? base.rating ?? 4.5),
+    reviews: live.reviews ?? base.reviews ?? 0,
+    colorName: live.color_name || base.colorName,
+    mat: live.leather_label || base.mat,
+    leather: live.leather || base.leather,
+    color: base.color || colorFromName(live.color_name) || '#14110f',
     images: productImages(live),
     image_alt: live.image_alt || '',
     image_alts: live.image_alts && typeof live.image_alts === 'object' && !Array.isArray(live.image_alts) ? live.image_alts : {},

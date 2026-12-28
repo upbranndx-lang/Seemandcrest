@@ -11,6 +11,7 @@ import { mailConfigured, mailCustomer, notify } from './mail.js';
 import { approvedRatings, registerReviews } from './reviews.js';
 import { CATEGORY_SEED } from './category-seed.js';
 import { sanitizeCategoryHtml } from './category-html.js';
+import { registerBlogs } from './blogs.js';
 
 const { PORT = 4000 } = process.env;
 const ORIGINS = String(process.env.FRONTEND_URL || process.env.CORS_ORIGIN || '')
@@ -35,7 +36,7 @@ const needDb = (_req, res, next) => (db ? next() : res.status(503).json({ error:
 const dbFail = (res, error, fallback) => {
   console.error(error);
   if (error?.code === '42P01' || error?.code === 'PGRST205') {
-    return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, supabase/reviews.sql, and supabase/categories.sql in the Supabase SQL editor.' });
+    return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, supabase/reviews.sql, supabase/categories.sql, and supabase/blogs.sql in the Supabase SQL editor.' });
   }
   if (error?.code === '42703' || error?.code === 'PGRST204') {
     return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql, supabase/accounts.sql, supabase/product-seo.sql, and supabase/product-reviews.sql in the Supabase SQL editor.' });
@@ -216,13 +217,22 @@ const PRODUCT_CATEGORIES = [
   'varsity-jackets/fleece',
   'varsity-jackets/cotton-twill',
 ];
-const CATEGORY_COLS = 'path,slug,parent_path,name,short,intro,content,seo_title,seo_description,seo_keywords,og_title,og_description,schema_json,style,sort,active,created_at,updated_at';
 const CATEGORY_COLS_BASE = 'path,slug,parent_path,name,short,intro,content,seo_title,seo_description,seo_keywords,og_title,og_description,style,sort,active,created_at,updated_at';
-const missingSchema = (error) => error?.code === '42703' && String(error.message || '').includes('schema_json');
+const CATEGORY_COLS_SCHEMA = `${CATEGORY_COLS_BASE},schema_json`;
+const CATEGORY_COLS = `${CATEGORY_COLS_SCHEMA},image,image_alt`;
+const missingColumn = (error, name) => error?.code === '42703' && String(error.message || '').includes(name);
+const missingSchema = (error) => missingColumn(error, 'schema_json');
+const missingCategoryImage = (error) => missingColumn(error, 'image');
+const withCategoryDefaults = (row, { schema = true, image = true } = {}) => (row ? {
+  ...row,
+  schema_json: schema ? (row.schema_json || '') : '',
+  image: image ? (row.image || '') : '',
+  image_alt: image ? (row.image_alt || '') : '',
+} : row);
 const CATEGORY_STYLES = ['varsity', 'bomber', 'puffer', 'denim'];
 const RESERVED_PATHS = new Set([
   'about', 'admin', 'api', 'bulk-orders', 'cart', 'checkout', 'contact-us', 'customer-photos',
-  'design-your-own', 'faqs', 'forgot-password', 'how-to-customize', 'login', 'materials-colors',
+  'blogs', 'design-your-own', 'faqs', 'forgot-password', 'how-to-customize', 'jacket-care', 'login', 'materials-colors',
   'patches-embroidery', 'privacy', 'products', 'profile', 'reset-password', 'returns', 'reviews',
   'shipping', 'signup', 'size-guide', 'terms', 'track-order',
 ]);
@@ -246,27 +256,52 @@ async function ensureCategories() {
   const second = await db.from('categories').insert(children);
   if (second.error) throw second.error;
 }
+async function selectCategories(run) {
+  let result = await run(CATEGORY_COLS);
+  if (missingCategoryImage(result.error)) {
+    result = await run(CATEGORY_COLS_SCHEMA);
+    if (!result.error) {
+      result = {
+        ...result,
+        data: Array.isArray(result.data)
+          ? result.data.map((row) => withCategoryDefaults(row, { image: false }))
+          : withCategoryDefaults(result.data, { image: false }),
+      };
+    }
+  }
+  if (missingSchema(result.error)) {
+    result = await run(CATEGORY_COLS_BASE);
+    if (!result.error) {
+      result = {
+        ...result,
+        data: Array.isArray(result.data)
+          ? result.data.map((row) => withCategoryDefaults(row, { schema: false, image: false }))
+          : withCategoryDefaults(result.data, { schema: false, image: false }),
+      };
+    }
+  } else if (!result.error) {
+    result = {
+      ...result,
+      data: Array.isArray(result.data)
+        ? result.data.map((row) => withCategoryDefaults(row))
+        : withCategoryDefaults(result.data),
+    };
+  }
+  return result;
+}
 async function loadCategories({ includeHidden = false } = {}) {
   await ensureCategories();
-  let query = db.from('categories').select(CATEGORY_COLS).order('sort').order('name');
-  if (!includeHidden) query = query.eq('active', true);
-  let { data, error } = await query;
-  if (missingSchema(error)) {
-    query = db.from('categories').select(CATEGORY_COLS_BASE).order('sort').order('name');
+  const { data, error } = await selectCategories((cols) => {
+    let query = db.from('categories').select(cols).order('sort').order('name');
     if (!includeHidden) query = query.eq('active', true);
-    ({ data, error } = await query);
-    data = (data || []).map((row) => ({ ...row, schema_json: '' }));
-  }
+    return query;
+  });
   if (error) throw error;
   return data || [];
 }
 async function categoryRecord(path) {
   await ensureCategories();
-  let { data, error } = await db.from('categories').select(CATEGORY_COLS).eq('path', path).maybeSingle();
-  if (missingSchema(error)) {
-    ({ data, error } = await db.from('categories').select(CATEGORY_COLS_BASE).eq('path', path).maybeSingle());
-    if (data) data = { ...data, schema_json: '' };
-  }
+  const { data, error } = await selectCategories((cols) => db.from('categories').select(cols).eq('path', path).maybeSingle());
   if (error) throw error;
   return data;
 }
@@ -310,6 +345,7 @@ const CategoryBody = z.object({
       return false;
     }
   }, 'Schema must be valid JSON'),
+  image_alt: z.string().trim().max(120).optional().default(''),
   style: z.enum(CATEGORY_STYLES).optional().default('varsity'),
   sort: z.number().int().min(0).max(10000).optional().default(0),
   active: z.boolean().optional().default(true),
@@ -355,6 +391,7 @@ const ProductBody = z.object({
 });
 const ProductPatch = ProductBody.omit({ slug: true }).partial().extend({ images: z.array(z.string().max(500)).max(MAX_PRODUCT_IMAGES).optional() });
 registerReviews(app, { db, needDb, needAdmin, dbFail, rowId, notify });
+registerBlogs(app, { db, needDb, needAdmin, dbFail, badFields, imageBody, imageTypes: IMAGE_TYPES, imageBucket: IMAGE_BUCKET, publicImageUrl, removeStoredImages });
 
 async function statsBySlug(slugs) {
   let q = approvedRatings(db);
@@ -1000,6 +1037,66 @@ app.delete('/api/admin/products/:slug/images', needDb, needAdmin, async (req, re
   res.json({ product: data });
 });
 
+const categoryImageFolder = (path) => `categories/${String(path || '').replace(/\//g, '--')}`;
+
+app.post('/api/admin/categories/image', needDb, needAdmin, imageBody, async (req, res) => {
+  const path = categoryPath(req.query.path);
+  const type = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const ext = IMAGE_TYPES[type];
+  if (!path) return res.status(400).json({ error: 'Category path is required' });
+  if (!ext) return res.status(400).json({ error: 'Use a JPG, PNG, or WebP image' });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose an image file' });
+  try {
+    const category = await categoryRecord(path);
+    if (!category) return res.status(404).json({ error: 'Category not found' });
+    const filePath = `${categoryImageFolder(path)}/${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`;
+    const uploaded = await db.storage.from(IMAGE_BUCKET).upload(filePath, req.body, { contentType: type, upsert: false });
+    if (uploaded.error) {
+      console.error(uploaded.error);
+      return res.status(500).json({ error: 'Could not upload image' });
+    }
+    const url = publicImageUrl(filePath);
+    const { data, error } = await selectCategories((cols) => db.from('categories').update({
+      image: url,
+      updated_at: new Date().toISOString(),
+    }).eq('path', path).select(cols).maybeSingle());
+    if (missingCategoryImage(error) || (data && !Object.prototype.hasOwnProperty.call(data, 'image'))) {
+      await db.storage.from(IMAGE_BUCKET).remove([filePath]);
+      return res.status(503).json({ error: 'Category image storage is not set up yet. Run the category image SQL, then try again.' });
+    }
+    if (error) {
+      await db.storage.from(IMAGE_BUCKET).remove([filePath]);
+      return dbFail(res, error, 'Could not save image');
+    }
+    if (category.image && category.image !== url) await removeStoredImages([category.image]);
+    res.status(201).json({ category: data, url });
+  } catch (error) {
+    return dbFail(res, error, 'Could not upload image');
+  }
+});
+
+app.delete('/api/admin/categories/image', needDb, needAdmin, async (req, res) => {
+  const path = categoryPath(req.query.path || req.body?.path);
+  if (!path) return res.status(400).json({ error: 'Category path is required' });
+  try {
+    const category = await categoryRecord(path);
+    if (!category) return res.status(404).json({ error: 'Category not found' });
+    const { data, error } = await selectCategories((cols) => db.from('categories').update({
+      image: '',
+      image_alt: '',
+      updated_at: new Date().toISOString(),
+    }).eq('path', path).select(cols).maybeSingle());
+    if (missingCategoryImage(error)) {
+      return res.status(503).json({ error: 'Category image storage is not set up yet. Run the category image SQL, then try again.' });
+    }
+    if (error) return dbFail(res, error, 'Could not remove image');
+    if (category.image) await removeStoredImages([category.image]);
+    res.json({ category: data });
+  } catch (error) {
+    return dbFail(res, error, 'Could not remove image');
+  }
+});
+
 app.get('/api/admin/categories', needDb, needAdmin, async (_req, res) => {
   try {
     res.json({ categories: await loadCategories({ includeHidden: true }) });
@@ -1033,7 +1130,11 @@ app.post('/api/admin/categories', needDb, needAdmin, async (req, res) => {
   };
   try {
     await ensureCategories();
-    const { data, error } = await db.from('categories').insert(row).select(CATEGORY_COLS).maybeSingle();
+    let { data, error } = await selectCategories((cols) => db.from('categories').insert(row).select(cols).maybeSingle());
+    if (missingCategoryImage(error) || missingColumn(error, 'image_alt')) {
+      const { image_alt, ...withoutImage } = row;
+      ({ data, error } = await selectCategories((cols) => db.from('categories').insert(withoutImage).select(cols).maybeSingle()));
+    }
     if (error?.code === '23505') return res.status(409).json({ error: 'That category URL already exists' });
     if (error) return dbFail(res, error, 'Could not add category');
     res.status(201).json({ category: data });
@@ -1056,7 +1157,14 @@ app.patch('/api/admin/categories', needDb, needAdmin, async (req, res) => {
   patch.updated_at = new Date().toISOString();
   try {
     await ensureCategories();
-    const { data, error } = await db.from('categories').update(patch).eq('path', path).select(CATEGORY_COLS).maybeSingle();
+    let { data, error } = await selectCategories((cols) => db.from('categories').update(patch).eq('path', path).select(cols).maybeSingle());
+    if ((missingCategoryImage(error) || missingColumn(error, 'image_alt')) && patch.image_alt !== undefined) {
+      delete patch.image_alt;
+      if (!Object.keys(patch).filter((key) => key !== 'updated_at').length) {
+        return res.status(503).json({ error: 'Category image storage is not set up yet. Run the category image SQL, then save again.' });
+      }
+      ({ data, error } = await selectCategories((cols) => db.from('categories').update(patch).eq('path', path).select(cols).maybeSingle()));
+    }
     if (error) return dbFail(res, error, 'Could not update category');
     if (!data) return res.status(404).json({ error: 'Category not found' });
     res.json({ category: data });
@@ -1081,6 +1189,7 @@ app.delete('/api/admin/categories', needDb, needAdmin, async (req, res) => {
     const { data, error } = await db.from('categories').delete().eq('path', path).select('path').maybeSingle();
     if (error) return dbFail(res, error, 'Could not delete category');
     if (!data) return res.status(404).json({ error: 'Category not found' });
+    if (current.image) await removeStoredImages([current.image]);
     res.json({ ok: true, path: data.path });
   } catch (error) {
     return dbFail(res, error, 'Could not delete category');

@@ -31,7 +31,7 @@ function varsitySvg(p) {
     finish: p.finish || 'Matte',
     color: p.color,
     colorName: p.colorName,
-    collar: p.collar || 'Mandarin',
+    collar: p.collar || 'Notch',
     cuffs: 'Ribbed',
     pockets: 'Standard',
     zipper: p.zipper || 'YKK Silver',

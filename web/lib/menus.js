@@ -21,6 +21,8 @@ export const MENUS = [
       ['Materials & Colors', '/materials-colors'],
       ['Embroidery & Patches', '/patches-embroidery'],
       ['How to Customize', '/how-to-customize'],
+      ['Blogs', '/blogs'],
+      ['Jacket Care', '/jacket-care'],
       ['FAQs', '/faqs'],
       ['Customer Reviews', '/reviews'],
       ['Photo Gallery', '/customer-photos'],

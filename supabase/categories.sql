@@ -15,6 +15,8 @@ create table if not exists categories (
   og_title text not null default '',
   og_description text not null default '',
   schema_json text not null default '',
+  image text not null default '',
+  image_alt text not null default '',
   style text not null default 'varsity',
   sort int not null default 0,
   active boolean not null default true,

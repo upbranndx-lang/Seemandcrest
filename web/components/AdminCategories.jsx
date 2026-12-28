@@ -6,10 +6,29 @@ import ContentEditor from './ContentEditor';
 const EMPTY = {
   name: '', slug: '', parent_path: '', short: '', intro: '', content: '',
   seo_title: '', seo_description: '', seo_keywords: '', og_title: '', og_description: '',
-  schema_json: '', style: 'varsity', sort: '0', active: true,
+  schema_json: '', image_alt: '', style: 'varsity', sort: '0', active: true,
 };
 const SITE = String(process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '');
 const STYLES = [['varsity', 'Varsity'], ['bomber', 'Bomber'], ['puffer', 'Puffer'], ['denim', 'Denim']];
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_BYTES = 4 * 1024 * 1024;
+
+async function fitImage(file) {
+  if (!IMAGE_TYPES.includes(file.type)) throw new Error(`${file.name}: use a JPG, PNG, or WebP image.`);
+  if (file.size <= MAX_BYTES) return file;
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} could not be read as an image.`); });
+  const ratio = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * ratio);
+  canvas.height = Math.round(bitmap.height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+  if (!blob || blob.size > MAX_BYTES) throw new Error(`${file.name} is too large.`);
+  return blob;
+}
 const slugify = (name) => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-+|-+$/g, '');
 const countClass = (value, good) => (value.length > good ? 'admin-seo-count over' : 'admin-seo-count');
 const toForm = (category) => ({
@@ -27,8 +46,9 @@ const toBody = (form) => ({
 });
 
 function CategoryEditor({ category, categories, close, onSaved, ...page }) {
-  const { api, run, busy } = page;
+  const { api, run, busy, uploadCategory } = page;
   const [form, setForm] = useState(category ? toForm(category) : EMPTY);
+  const [cardImage, setCardImage] = useState(category?.image || '');
   const [ownSlug, setOwnSlug] = useState(Boolean(category));
   const set = (key) => (e) => setForm((old) => ({ ...old, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const slug = category?.slug || (ownSlug ? form.slug : slugify(form.name));
@@ -106,6 +126,52 @@ function CategoryEditor({ category, categories, close, onSaved, ...page }) {
         Intro
         <textarea value={form.intro} onChange={set('intro')} maxLength={600} rows={3} placeholder="A short paragraph under the category name." />
       </label>
+      <section className="admin-card-image">
+        <h2>Category card</h2>
+        <p className="admin-muted">This photo shows on the parent category page. JPG, PNG, or WebP. Save a new category first, then add the card image.</p>
+        {cardImage ? <img src={cardImage} alt={form.image_alt || form.name || 'Category card'} /> : <p className="admin-muted">No card image yet. The store uses a product photo from this category when one exists.</p>}
+        <label>
+          Card image alt text
+          <input value={form.image_alt} onChange={set('image_alt')} maxLength={120} placeholder={form.name || 'Describe this card photo'} />
+        </label>
+        {category ? (
+          <div className="admin-row-actions">
+            <label className="admin-btn">
+              {cardImage ? 'Replace image' : 'Add image'}
+              <input
+                type="file"
+                accept={IMAGE_TYPES.join(',')}
+                hidden
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  run(async () => {
+                    const { category: saved } = await uploadCategory(category.path, await fitImage(file));
+                    setCardImage(saved.image || '');
+                    onSaved(saved, false);
+                  }, 'Card image uploaded.');
+                }}
+              />
+            </label>
+            {cardImage ? (
+              <button
+                type="button"
+                className="admin-btn danger"
+                disabled={busy}
+                onClick={() => window.confirm('Remove this card image?') && run(async () => {
+                  const { category: saved } = await api(`/api/admin/categories/image?path=${encodeURIComponent(category.path)}`, 'DELETE');
+                  setCardImage('');
+                  onSaved(saved, false);
+                }, 'Card image removed.')}
+              >
+                Remove image
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
       <div className="admin-editor-field">
         <span>Page content</span>
         <ContentEditor value={form.content} onChange={(content) => setForm((old) => ({ ...old, content }))} />

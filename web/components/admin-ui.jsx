@@ -12,6 +12,7 @@ const ICONS = {
   orders: 'M6 7h12l1 14H5zM9 7a3 3 0 0 1 6 0',
   products: 'M8 3l4 3 4-3 5 4-3 4v10H6V11L3 7z',
   categories: 'M4 6h16M4 12h16M4 18h10',
+  blogs: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 0-3 3V4zM8 8h8M8 12h8M8 16h5',
   reviews: 'M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z',
   enquiries: 'M4 5h16v11H9l-5 4z',
   newsletter: 'M3 6h18v12H3zM3 7l9 7 9-7',

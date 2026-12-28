@@ -38,6 +38,40 @@ export async function fetchProduct(slug) {
   if (!r.ok) throw new Error('product');
   return (await r.json()).product;
 }
+export async function adminUploadCategoryImage(path, accessToken, file) {
+  const r = await fetch(`${API}/api/admin/categories/image?path=${encodeURIComponent(path)}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': file.type || 'application/octet-stream',
+    },
+    body: file,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(j.error || 'Could not upload image');
+    e.status = r.status;
+    throw e;
+  }
+  return j;
+}
+export async function adminUploadBlogImage(slug, accessToken, file) {
+  const r = await fetch(`${API}/api/admin/blogs/image?slug=${encodeURIComponent(slug)}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': file.type || 'application/octet-stream',
+    },
+    body: file,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(j.error || 'Could not upload image');
+    e.status = r.status;
+    throw e;
+  }
+  return j;
+}
 export async function adminUploadImage(slug, accessToken, file) {
   const r = await fetch(`${API}/api/admin/products/${encodeURIComponent(slug)}/images`, {
     method: 'POST',

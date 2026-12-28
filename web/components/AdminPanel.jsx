@@ -1,12 +1,13 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { adminRequest, adminUploadImage } from '../lib/api';
+import { adminRequest, adminUploadBlogImage, adminUploadCategoryImage, adminUploadImage } from '../lib/api';
 import { supabase, temporaryClient } from '../lib/supabase';
 import { askIsOwner, authMessage, getAccessToken, watchSession } from '../lib/account';
 import { orderStatusLabel } from '../lib/support';
 import AdminOrders from './AdminOrders';
 import AdminProducts from './AdminProducts';
 import AdminCategories from './AdminCategories';
+import AdminBlogs from './AdminBlogs';
 import AdminReviews from './AdminReviews';
 import { AdminEnquiries, AdminNewsletter } from './AdminInbox';
 import { Icon, money, OrdersTable, when } from './admin-ui';
@@ -16,6 +17,7 @@ const TABS = [
   ['orders', 'Orders'],
   ['products', 'Products'],
   ['categories', 'Categories'],
+  ['blogs', 'Blogs'],
   ['reviews', 'Reviews'],
   ['enquiries', 'Enquiries'],
   ['newsletter', 'Newsletter'],
@@ -183,6 +185,8 @@ export default function AdminPanel() {
     ...(body ? { body: JSON.stringify(body) } : {}),
   })), [guard]);
   const upload = useCallback((slug, file) => guard((token) => adminUploadImage(slug, token, file)), [guard]);
+  const uploadCategory = useCallback((path, file) => guard((token) => adminUploadCategoryImage(path, token, file)), [guard]);
+  const uploadBlog = useCallback((slug, file) => guard((token) => adminUploadBlogImage(slug, token, file)), [guard]);
 
   const run = useCallback(async (task, done = '') => {
     setPending((n) => n + 1);
@@ -230,7 +234,7 @@ export default function AdminPanel() {
 
   const busy = pending > 0;
   const badges = { orders: summary.orders.byStatus.new, enquiries: summary.newEnquiries };
-  const page = { api, upload, run, busy, reloads, changed: loadSummary };
+  const page = { api, upload, uploadCategory, uploadBlog, run, busy, reloads, changed: loadSummary };
 
   return (
     <div className="admin-app admin-shell">
@@ -273,6 +277,7 @@ export default function AdminPanel() {
           {tab === 'dashboard' && !orderCode ? <Dashboard {...page} summary={summary} openOrder={setOrderCode} /> : null}
           {tab === 'products' ? <AdminProducts {...page} /> : null}
           {tab === 'categories' ? <AdminCategories {...page} /> : null}
+          {tab === 'blogs' ? <AdminBlogs {...page} /> : null}
           {tab === 'reviews' ? <AdminReviews {...page} /> : null}
           {tab === 'enquiries' ? <AdminEnquiries {...page} /> : null}
           {tab === 'newsletter' ? <AdminNewsletter {...page} /> : null}
