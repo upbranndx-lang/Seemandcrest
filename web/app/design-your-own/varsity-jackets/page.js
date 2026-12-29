@@ -89,11 +89,7 @@ const LAB_JSON = {
   ],
 };
 
-export default async function VarsityDesignPage({ searchParams }) {
-  const sp = await searchParams;
-  const start = typeof sp?.start === 'string' ? sp.start : undefined;
-  const type = typeof sp?.type === 'string' ? sp.type : undefined;
-
+export default function VarsityDesignPage() {
   return (
     <>
       <link rel="stylesheet" href={FONTS} precedence="default" />
@@ -103,7 +99,7 @@ export default async function VarsityDesignPage({ searchParams }) {
       />
       <Nav variant="lab" />
       <main id="top">
-        <DesignLab start={start} type={type} />
+        <DesignLab />
       </main>
       <Footer />
       <Reveal />

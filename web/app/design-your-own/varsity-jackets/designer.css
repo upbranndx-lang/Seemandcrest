@@ -1,5 +1,5 @@
 /* Varsity designer. #vd#vd outranks the store's global CSS; the resets below stop it leaking in. */
-#vd#vd{position:relative;margin:12px 0 40px;overflow:hidden;color:#fff;font:400 16px/normal Figtree,system-ui,sans-serif;letter-spacing:normal;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+#vd#vd{position:relative;margin:0 0 40px;overflow:hidden;color:#fff;font:400 16px/normal Figtree,system-ui,sans-serif;letter-spacing:normal;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 #vd#vd *:not(:where(svg,svg *)){all:revert;box-sizing:border-box;margin:0;padding:0}
 #vd#vd *:not(:where(svg,svg *))::before,#vd#vd *:not(:where(svg,svg *))::after{all:revert}
 #vd#vd svg{display:inline;max-width:none}

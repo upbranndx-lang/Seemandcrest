@@ -444,7 +444,6 @@ h1, h2, h3, .logo { font-family: var(--font-display); font-weight: 700; letter-s
   gap: 28px 20px;
 }
 @media (max-width: 900px) { .pgrid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 520px) { .pgrid { grid-template-columns: 1fr; gap: 24px; } }
 
 .product {
   display: flex;

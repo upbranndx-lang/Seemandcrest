@@ -21,6 +21,8 @@ export default function Nav({ variant = 'home', current }) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(null);
   const [onDark, setOnDark] = useState(false);
+  // 'top': page not scrolled, clear bar. 'in': scrolled but still over the hero photo.
+  const [overHero, setOverHero] = useState('');
   const [menus, setMenus] = useState(MENUS);
   const ref = useRef(null);
   const { designs } = useStore();
@@ -51,7 +53,10 @@ export default function Nav({ variant = 'home', current }) {
 
     const apply = () => {
       frame = 0;
-      if (open) {
+      const hero = document.querySelector('.hero-banner');
+      const inHero = !!hero && hero.getBoundingClientRect().bottom > nav.getBoundingClientRect().bottom;
+      setOverHero(!inHero ? '' : window.scrollY <= 4 ? 'top' : 'in');
+      if (open || inHero) {
         dark = false;
         setOnDark(false);
         return;
@@ -81,7 +86,7 @@ export default function Nav({ variant = 'home', current }) {
   }, [open]);
 
   return (
-    <header className={'site-nav' + (open ? ' open' : '') + (onDark ? ' on-dark' : '')} ref={ref}>
+    <header className={'site-nav' + (open ? ' open' : '') + (onDark ? ' on-dark' : '') + (overHero === 'top' ? ' over-hero' : overHero === 'in' ? ' in-hero' : '')} ref={ref}>
       <div className="wrap inner">
         <a className="logo" href="/" onClick={close}>
           <img className="logo-dark" src="/images/logo-black.png" alt="Seam & Crest" />

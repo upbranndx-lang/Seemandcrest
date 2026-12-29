@@ -1,15 +1,6 @@
 'use client';
 import VarsityDesigner from './VarsityDesigner';
 import Order from './Order';
-import { SEED } from '../lib/seed';
-import { go } from '../lib/store';
-
-const LAB_STEPS = [
-  { t: 'Pick a build', d: 'Wool, leather, satin, fleece and more.' },
-  { t: 'Set the colours', d: 'Body, sleeves, knit, buttons and lining.' },
-  { t: 'Make it yours', d: 'Add names, letters, symbols or your own art.' },
-  { t: 'Size and order', d: 'Add each jacket to the cart, then order them together.' },
-];
 
 const LAB_POINTS = [
   { t: 'The price is the real price', d: 'It updates with every choice you make and shows what each part costs.' },
@@ -45,50 +36,10 @@ const LAB_FAQS = [
   },
 ];
 
-export default function DesignLab({ start, type }) {
-  const TYPE_LABELS = {
-    'wool-leather': 'Wool & leather',
-    'all-leather': 'All-leather varsity',
-    'all-wool': 'All-wool varsity',
-    retro: 'Retro letterman',
-  };
-  const startLabel = start
-    ? SEED.find((p) => p.slug === start)?.name
-    : type
-      ? TYPE_LABELS[type] || type.replace(/-/g, ' ')
-      : null;
-
+export default function DesignLab() {
   return (
     <div className="lab">
-      <section className="wrap lab-hero">
-        <div className="lab-hero-text lab-glass">
-          <h1>Design your own varsity jacket</h1>
-          <p>
-            {startLabel ? (
-              <>
-                Starting from <strong>{startLabel}</strong>. Change anything you like, watch the jacket and
-                the price update, then order it on this page.
-              </>
-            ) : (
-              <>Choose the materials, colours and patches, watch the jacket and the price update, then order it on this page.</>
-            )}
-          </p>
-          <div className="lab-hero-row">
-            <button type="button" className="btn acc" onClick={() => go('vd')}>Start designing</button>
-            <button type="button" className="btn" onClick={() => go('order')}>Go to order form</button>
-          </div>
-        </div>
-        <img src="/images/creation-group.jpg" fetchPriority="high" width="1152" height="864" alt="Three friends wearing varsity jackets in navy, green and burgundy" />
-        <ol className="lab-glass">
-          {LAB_STEPS.map((s) => (
-            <li key={s.t}>
-              <strong>{s.t}</strong>
-              <span>{s.d}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
-
+      <h1 className="lab-title">Design your own varsity jacket</h1>
       <VarsityDesigner />
 
       <Order />
