@@ -1,6 +1,7 @@
 // Varsity designer engine. Drives the markup in components/VarsityDesigner.jsx.
-import { CN, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price as priceOf, describe, VB, jacketSVG, swatchSVG, symURL } from './designer-model';
+import { cname, HEX, SPOT, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price as priceOf, describe, VB, jacketSVG, swatchSVG, symURL } from './designer-model';
 import { store, go } from './store';
+import { bridge, use3D } from './jacket3d/store';
 import { SEED } from './seed';
 import { COL } from './jacket';
 
@@ -109,14 +110,18 @@ function setBadge(id, n, bump = true) {
 }
 
 /* render jacket on stage */
+const FLAT = { left: 'front', right: 'front' }; // the drawing has no side views
 let tok = 0;
 function restartScan() { scan.classList.remove('go'); void scan.offsetWidth; scan.classList.add('go'); }
+const in3D = () => use3D.getState().ready;
 function showJacket(anim = true) {
+  use3D.setState({ s: clone(S) });
+  if (in3D()) return; // the 3D jacket has taken over from the drawing
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) anim = false; // the store's CSS disables animations, so animationend would never fire
   ++tok;
   const f = document.createElement('div');
   f.className = 'fig' + (anim ? ' in' : '');
-  f.innerHTML = jacketSVG(S, camView);
+  f.innerHTML = jacketSVG(S, FLAT[camView] || camView);
   figs.appendChild(f);
   const dropOlder = () => { let q = f.previousElementSibling; while (q) { const prev = q.previousElementSibling; q.remove(); q = prev; } };
   if (anim) { restartScan(); f.addEventListener('animationend', () => { dropOlder(); f.classList.remove('in'); }, { once: true }); }
@@ -132,7 +137,7 @@ function toWrap(x, y) {
 }
 function renderHot() {
   if (camView === 'inside') { hot.innerHTML = ''; return; }
-  hot.innerHTML = Object.entries(PLACES).filter(([, P]) => P.v === camView).map(([k, P]) => {
+  hot.innerHTML = Object.entries(PLACES).filter(([, P]) => P.v === (FLAT[camView] || camView)).map(([k, P]) => {
     const pl = S.d[k], on = active(pl), [lx, ly] = toWrap(P.g.x, P.g.y + (on ? 0 : 0));
     return `<button class="hs${on ? ' on' : ''}${P.g.x > 250 ? ' l' : ''}" data-pl="${k}" style="left:${lx}%;top:${ly}%" aria-label="${P.n}"><span class="tip"><b>${P.n}</b> · ${on ? esc(describe(pl)) + ' · ' + money(P.p) : 'Add a design · +' + money(P.p)}</span></button>`;
   }).join('');
@@ -272,7 +277,8 @@ function setTab(t) {
   if (changed) V[TABVIEW[t]].scrollTop = 0;
   renderView();
   $$('.view').forEach((el) => el.classList.toggle('on', el.id === 'v-' + TABVIEW[t]));
-  if (t === 'DESIGNS') { const want = PLACES[selPlace].v; if (camView !== want) setView(want); }
+  use3D.setState({ selected: t === 'DESIGNS' ? selPlace : null });
+  if (t === 'DESIGNS') { if (!fromJacket) lookAt(selPlace); }
   else if (t === 'STYLE' && STYLE[sideItem].view && camView !== STYLE[sideItem].view) setView(STYLE[sideItem].view);
 }
 const STYLE = {
@@ -285,7 +291,7 @@ const STYLE = {
   Shoulders: { icon: I.shoulder, view: 'front', groups: [{ k: 'inserts', label: 'Shoulder inserts', opts: Object.keys(PR.inserts), price: (o) => PR.inserts[o] }, { k: 'shoulderPiping', label: 'Add shoulder piping', bool: 1, price: () => PR.shoulderPiping }] },
   Sleeves: { icon: I.sleeve, view: 'front', groups: [{ k: 'sleeveStyle', label: 'Sleeves style', opts: ['Set-In', 'Raglan'], price: (o) => sleeveCost(S, S.sleeves, o) - sleeveCost(S, S.sleeves, 'Set-In') }, { k: 'sleeveStripe', label: 'Add sleeves stripe', bool: 1, price: () => PR.sleeveStripe }] },
 };
-const BOOLS = new Set(['flap', 'zipout', 'chestPocket', 'pocketPiping', 'shoulderPiping', 'sleeveStripe']);
+const BOOLS = new Set(['split', 'flap', 'zipout', 'chestPocket', 'pocketPiping', 'shoulderPiping', 'sleeveStripe']);
 $('#side').insertAdjacentHTML('beforeend', Object.entries(STYLE).map(([n, d]) => `<button class="sb" data-s="${n}">${d.icon}${n}</button>`).join(''));
 $$('#side .sb').forEach((b) => {
   b.onclick = () => {
@@ -302,6 +308,36 @@ function setSide(n) {
   const want = STYLE[n].view;
   if (want && camView !== want) setView(want);
 }
+// ---- the 3D jacket talks back
+let fromJacket = false;
+function choose(k) { selPlace = k; use3D.setState({ selected: k }); renderDesigns(); initRanges(V.designs); }
+const lim = (v, a) => Math.min(a, Math.max(-a, v));
+bridge.designer = {
+  view: (v) => { if (camView !== v) setView(v); },
+  select(k) {
+    if (tab === 'DESIGNS' && selPlace === k) { use3D.setState({ selected: k }); return; }
+    fromJacket = true;
+    selPlace = k;
+    if (tab === 'DESIGNS') choose(k); else setTab('DESIGNS');
+    fromJacket = false;
+  },
+  move(k, to) {
+    live((s) => {
+      const pl = s.d[k], sp = SPOT[k];
+      if ('x' in to) { pl.at.x = R1(lim(to.x, sp.dx * 100)); pl.at.y = R1(lim(to.y, sp.dy * 100)); }
+      if ('r' in to) { let a = Math.round(to.r); a = ((((a + 180) % 360) + 360) % 360) - 180; pl.at.r = Math.abs(a) < 3 ? 0 : a; }
+      if ('scale' in to) pl[pl.mode].scale = Math.round(Math.min(pl.mode === 'upload' ? 120 : 170, Math.max(40, to.scale)));
+    });
+  },
+  moved: () => renderView(),
+};
+let was3D = false;
+const off3D = use3D.subscribe((o) => {
+  if (o.ready === was3D) return;
+  was3D = o.ready;
+  root.classList.toggle('d3', was3D);
+  if (was3D) { figs.innerHTML = ''; hot.innerHTML = ''; modelWrap.className = 'full'; } else { if (!views().includes(camView)) camView = 'front'; showJacket(false); }
+});
 function posInd() { moveTabInd(); moveSideInd(); }
 
 /* ---------- views ---------- */
@@ -313,9 +349,17 @@ function renderMat() {
   h += `<div class="cats">${MCATS.map(([id, n, svg]) => `<button class="cat${id === matCat ? ' on' : ''}" data-mc="${id}"><span class="t">${svg}</span>${n}</button>`).join('')}</div>`;
   h += `<div class="grid">${list.map((m) => `<button class="card${S.body === m ? ' on' : ''}" data-mat="${m}" title="${m}"><span class="im" style="background-image:url('${svgURL(swatchSVG(m, nearest(S.c.body, MAT[m].colors)))}')"></span><span class="nm">${SHORT[m]}<i>${money(MAT[m].body)}</i></span></button>`).join('')}</div>`;
   const sl = SLEEVES_FOR(S.body);
-  h += `<div class="lbl">Sleeves material<b>${sl.length > 1 ? 'Melton Wool bodies can mix' : 'Matches the body'}</b></div>`;
-  h += `<div class="opts">${sl.map((m) => opt('sleeves', m, m, S.sleeves === m) .replace('</button>', `<i>${money(sleeveCost(S, m))}</i></button>`)).join('')}</div>`;
+  h += `<div class="lbl">Left and right sleeve</div><div class="opts">${opt('split', '0', 'Same', !S.split)}${opt('split', '1', 'Different', S.split)}</div>`;
+  h += `<div class="lbl">${S.split ? 'Left sleeve' : 'Sleeves'} material<b>${sl.length > 1 ? 'Melton Wool bodies can mix' : 'Matches the body'}</b></div>`;
+  h += `<div class="opts">${sl.map((m) => opt('sleeves', m, m, S.sleeves === m).replace('</button>', `<i>${money(sleeveCost(S, m, S.sleeveStyle, m) / (S.split ? 2 : 1))}</i></button>`)).join('')}</div>`;
+  if (S.split) h += `<div class="lbl">Right sleeve material</div><div class="opts">${sl.map((m) => opt('sleeveR', m, m, S.sleeveR === m).replace('</button>', `<i>${money(sleeveCost(S, m, S.sleeveStyle, m) / 2)}</i></button>`)).join('')}</div>`;
   h += `<div class="lbl">Sleeves style</div><div class="opts">${['Set-In', 'Raglan'].map((o) => opt('sleeveStyle', o, o, S.sleeveStyle === o).replace('</button>', `<i>${money(sleeveCost(S, S.sleeves, o))}</i></button>`)).join('')}</div>`;
+  const trims = [['cuffs', 'Cuffs'], ['band', 'Waistband'], ['pockets', 'Pockets']];
+  if (KNIT_COLLAR.test(S.collar)) trims.unshift(['collar', 'Collar']);
+  for (const [k, l] of trims) {
+    const L = k === 'pockets' ? ['sleeves', 'body'] : ['knit', 'body', 'sleeves'], seen = new Set();
+    h += `<div class="lbl">${l} material</div><div class="opts">${L.map((v) => { const n = v === 'knit' ? 'Ribbed Knit' : S[v]; if (seen.has(n)) return ''; seen.add(n); return `<button class="opt${trimMaterial(S, k) === n || (k === 'pockets' && (S.trim.pockets === 'body' ? S.body : S.sleeves) === n) ? ' on' : ''}" data-trim="${k}" data-v="${v}">${n}</button>`; }).join('')}</div>`;
+  }
   h += `<div class="acc" id="acc">${accHTML()}</div>`;
   V.mat.innerHTML = h;
 }
@@ -351,12 +395,34 @@ function renderColors() {
   let h = `<h3>Colors<small>${fields.length} parts · per-material palettes</small></h3>`;
   h += `<div class="lbl" style="margin-top:0">Team presets</div><div class="opts">${PRESETS.map(([n, P], i) => `<button class="opt" data-preset="${i}"><span class="dot" style="background:${P.body};box-shadow:none;border:1px solid #fff"></span><span class="dot" style="background:${P.sleeves};box-shadow:none;border:1px solid #fff;margin-left:-4px"></span>${n}</button>`).join('')}</div>`;
   h += `<div class="acc" style="margin-top:14px;padding-top:0">${fields.map(([k, label, list]) => {
-    const L = list(S), cur = S.c[k];
-    return `<div class="row${colOpen === k ? ' open' : ''}" data-crow="${k}"><button class="rh"><span><span class="cdot" style="background:${cur}"></span>${label}</span><span class="cname">${CN[cur]}</span>${I.chev}</button><div class="rbody"><div><div class="sws wrap">${L.map((c) => `<button class="sw${c === cur ? ' on' : ''}" data-ck="${k}" data-hex="${c}" title="${CN[c]}" style="background:${c}"></button>`).join('')}</div></div></div></div>`;
+    const L = list(S), part = Object.keys(TRIM_KEY).find((x) => TRIM_KEY[x] === k), cur = part ? trimColor(S, part) : S.c[k];
+    return `<div class="row${colOpen === k ? ' open' : ''}" data-crow="${k}"><button class="rh"><span><span class="cdot" style="background:${cur}"></span>${k === 'sleeves' && S.split ? 'Left Sleeve' : label}</span><span class="cname">${part && !S.c[k] ? 'As knit base · ' : ''}${cname(cur)}</span>${I.chev}</button><div class="rbody"><div>${palette('ck', k, cur, L)}${part && S.c[k] ? `<button class="ob sm ghost flw" data-follow="${k}">Match the knit base</button>` : ''}</div></div></div>`;
   }).join('')}</div>`;
   V.colors.innerHTML = h;
 }
-const swRow = (path, cur, list = ALL) => `<div class="sws wrap">${list.map((c) => `<button class="sw${c === cur ? ' on' : ''}" data-dk="${path}" data-hex="${c}" title="${CN[c]}" style="background:${c}"></button>`).join('')}</div>`;
+const swRow = (path, cur, list = ALL) => palette('dk', path, cur, list);
+// swatches, the last colours used, and a free HEX colour
+function palette(attr, path, cur, list) {
+  const sw = (c) => `<button class="sw${c === cur ? ' on' : ''}" data-${attr}="${path}" data-hex="${c}" title="${cname(c)}" aria-label="${cname(c)}" style="background:${c}"></button>`;
+  return `<div class="sws wrap">${list.map(sw).join('')}</div>`
+    + (RECENT.length ? `<div class="rec"><span>Recent</span><div class="sws wrap">${RECENT.map(sw).join('')}</div></div>` : '')
+    + `<div class="hexr"><input type="color" value="${cur}" data-pick="${attr}" data-path="${path}" aria-label="Pick any colour"><input class="inp" value="${cur.toUpperCase()}" maxlength="7" spellcheck="false" data-pick="${attr}" data-path="${path}" aria-label="HEX colour"><span>${cname(cur)}</span></div>`;
+}
+// a preset recolours every part, also the ones that had their own colour
+function teamColors(s, P) {
+  Object.assign(s.c, P, { bandBase: P.body, hoodOut: P.body, collarOut: P.sleeves, inserts: P.sleeves, stripe: P.knitLines, sleeveR: P.sleeves });
+  for (const k of Object.values(TRIM_KEY)) delete s.c[k];
+}
+let RECENT = [];
+try { RECENT = JSON.parse(localStorage.getItem('sc-recent-colors') || '[]').filter((c) => HEX.test(c)).slice(0, 8); } catch (e) { /* private mode */ }
+function used(c) {
+  RECENT = [c, ...RECENT.filter((x) => x !== c)].slice(0, 8);
+  try { localStorage.setItem('sc-recent-colors', JSON.stringify(RECENT)); } catch (e) { /* private mode */ }
+}
+function setColor(attr, path, c) {
+  if (attr === 'ck') S.c[path] = c;
+  else { const [obj, f] = getPath(path); obj[f] = c; }
+}
 const dopt = (path, v, label, on, extra = '') => `<button class="opt${on ? ' on' : ''}" data-dk="${path}" data-v="${esc(v)}"${extra}>${label}</button>`;
 function renderDesigns() {
   const P = PLACES[selPlace], pl = S.d[selPlace], n = Object.keys(PLACES).filter((k) => active(S.d[k])).length;
@@ -366,6 +432,7 @@ function renderDesigns() {
   h += `<div class="lbl">Back</div><div class="opts">${Object.keys(PLACES).filter((k) => PLACES[k].v === 'back').map(chip).join('')}</div>`;
   h += `<div class="hdr"><div class="lbl">${P.n} · ${active(pl) ? 'adds ' + money(P.p) : 'not used'}</div>${pl.mode ? '<button class="ob sm ghost" data-rm="1">Remove</button>' : ''}</div>`;
   h += `<div class="opts">${P.modes.map((m) => `<button class="opt${pl.mode === m ? ' on' : ''}" data-mode="${m}">${MODES[m]}</button>`).join('')}</div>`;
+  h += libraryHTML(P);
   const base = selPlace;
   if (pl.mode === 'name') {
     const x = pl.name;
@@ -373,8 +440,9 @@ function renderDesigns() {
     h += `<div class="sl"><div class="sll"><span>Letter size</span><b>${x.scale || 100}%</b></div><input type="range" data-lsize="${base}.name" min="40" max="170" value="${x.scale || 100}"></div>`;
     if (P.g.arc) h += `<div class="lbl">Appearance</div><div class="opts">${['Straight', 'Arched'].map((o) => dopt(`${base}.name.appearance`, o, o, x.appearance === o)).join('')}</div>`;
     h += `<div class="lbl">Font</div><div class="opts fonts">${FONTS.map(([f, css]) => dopt(`${base}.name.font`, f, f, x.font === f, ` style="font-family:${css.replace(/"/g, '')}"`)).join('')}</div>`;
-    h += `<div class="lbl">Fill colour<b>${CN[x.fill]}</b></div>${swRow(`${base}.name.fill`, x.fill)}`;
-    h += `<div class="lbl">Stroke colour<b>${CN[x.stroke]}</b></div>${swRow(`${base}.name.stroke`, x.stroke)}`;
+    h += `<div class="lbl">Fill colour<b>${cname(x.fill)}</b></div>${swRow(`${base}.name.fill`, x.fill)}`;
+    h += `<div class="lbl">Stroke colour<b>${cname(x.stroke)}</b></div>${swRow(`${base}.name.stroke`, x.stroke)}`;
+    h += `<div class="sl"><div class="sll"><span>Outline width</span><b>${x.outline ? x.outline + '%' : 'None'}</b></div><input type="range" data-outline="${base}" min="0" max="200" step="10" value="${x.outline}" aria-label="Outline width"></div>`;
   } else if (pl.mode === 'letters') {
     const x = pl.letters;
     h += `<input class="inp" data-din="${base}.letters.text" maxlength="${P.max}" placeholder="Up to ${P.max} letters or numbers" value="${esc(x.text)}">`;
@@ -382,9 +450,9 @@ function renderDesigns() {
     h += `<div class="lbl">Treatment</div><div class="opts">${['Felt Patch', 'Embroidery'].map((o) => dopt(`${base}.letters.treatment`, o, o === 'Felt Patch' ? 'Felt patch (chenille)' : 'Embroidery', x.treatment === o)).join('')}</div>`;
     h += `<div class="lbl">Appearance</div><div class="opts">${['Straight', 'Staggered'].map((o) => dopt(`${base}.letters.appearance`, o, o, x.appearance === o)).join('')}</div>`;
     h += `<div class="lbl">Font</div><div class="opts fonts">${FONTS.map(([f, css]) => dopt(`${base}.letters.font`, f, f, x.font === f, ` style="font-family:${css.replace(/"/g, '')}"`)).join('')}</div>`;
-    h += `<div class="lbl">Fill colour<b>${CN[x.fill]}</b></div>${swRow(`${base}.letters.fill`, x.fill)}`;
-    h += `<div class="lbl">Inner border<b>${CN[x.border]}</b></div>${swRow(`${base}.letters.border`, x.border)}`;
-    h += `<div class="lbl">Outer border<b>${CN[x.outer]}</b></div>${swRow(`${base}.letters.outer`, x.outer)}`;
+    h += `<div class="lbl">Fill colour<b>${cname(x.fill)}</b></div>${swRow(`${base}.letters.fill`, x.fill)}`;
+    h += `<div class="lbl">Inner border<b>${cname(x.border)}</b></div>${swRow(`${base}.letters.border`, x.border)}`;
+    h += `<div class="lbl">Outer border<b>${cname(x.outer)}</b></div>${swRow(`${base}.letters.outer`, x.outer)}`;
   } else if (pl.mode === 'symbol') {
     const x = pl.symbol, types = SYMTYPES.filter(([t]) => !(t === 'editable' && /pocket/.test(base)));
     h += `<div class="lbl">Artwork type</div><div class="opts">${types.map(([t, l]) => dopt(`${base}.symbol.type`, t, l, x.type === t)).join('')}</div>`;
@@ -395,9 +463,9 @@ function renderDesigns() {
       if (two) h += `<input class="inp" data-din="${base}.symbol.t2" maxlength="4" placeholder="Centre text (e.g. 27)" value="${esc(x.t2)}">`;
     }
     if (x.type !== 'flags') {
-      h += `<div class="lbl">First colour<b>${CN[x.c1]}</b></div>${swRow(`${base}.symbol.c1`, x.c1)}`;
-      h += `<div class="lbl">Second colour<b>${CN[x.c2]}</b></div>${swRow(`${base}.symbol.c2`, x.c2)}`;
-      h += `<div class="lbl">Third colour<b>${CN[x.c3]}</b></div>${swRow(`${base}.symbol.c3`, x.c3)}`;
+      h += `<div class="lbl">First colour<b>${cname(x.c1)}</b></div>${swRow(`${base}.symbol.c1`, x.c1)}`;
+      h += `<div class="lbl">Second colour<b>${cname(x.c2)}</b></div>${swRow(`${base}.symbol.c2`, x.c2)}`;
+      h += `<div class="lbl">Third colour<b>${cname(x.c3)}</b></div>${swRow(`${base}.symbol.c3`, x.c3)}`;
     } else h += '<p class="note">Flags are stitched in their official colours.</p>';
   } else if (pl.mode === 'upload') {
     const x = pl.upload;
@@ -407,7 +475,42 @@ function renderDesigns() {
   } else {
     h += `<p class="note">Choose ${P.modes.length > 1 ? 'Name, Letters, Symbol or Upload' : 'Name'} to add artwork here. Each placement is priced once: ${money(P.p)}.</p>`;
   }
+  if (active(pl)) {
+    const sp = SPOT[base], row = (k, l, a, u) => `<div class="sl"><div class="sll"><span>${l}</span><b>${pl.at[k]}${u}</b></div><input type="range" data-pose="${k}" min="${-a}" max="${a}" step="${k === 'r' ? 1 : 0.1}" value="${pl.at[k]}" aria-label="${l}"></div>`;
+    if (pl.mode === 'symbol') h += `<div class="sl"><div class="sll"><span>Patch size</span><b>${pl.symbol.scale}%</b></div><input type="range" data-lsize="${base}.symbol" min="40" max="170" value="${pl.symbol.scale}" aria-label="Patch size"></div>`;
+    h += `<div class="hdr"><div class="lbl">Position</div><button class="ob sm ghost" data-centre="1">Centre</button></div>`;
+    h += row('x', 'Left / right', R1(sp.dx * 100), ' cm') + row('y', 'Down / up', R1(sp.dy * 100), ' cm') + row('r', 'Rotation', 180, '°');
+    h += '<p class="note">Or drag it on the jacket. The blue dot turns and resizes it.</p>';
+  }
+  const on = layers();
+  if (on.length > 1) h += `<div class="lbl">Layers<b>top first</b></div><div class="lay">${on.map((k, i) => `<div class="ly${k === selPlace ? ' on' : ''}"><button data-pl="${k}">${PLACES[k].n}<i>${esc(describe(S.d[k]))}</i></button><button data-up="${k}" aria-label="Bring ${PLACES[k].n} forward"${i ? '' : ' disabled'}>↑</button><button data-down="${k}" aria-label="Send ${PLACES[k].n} back"${i < on.length - 1 ? '' : ' disabled'}>↓</button><button data-off="${k}" aria-label="Remove ${PLACES[k].n}">×</button></div>`).join('')}</div>`;
   V.designs.innerHTML = h;
+}
+// top layer first
+const layers = () => Object.keys(PLACES).filter((k) => active(S.d[k])).sort((a, b) => S.d[a].z - S.d[b].z).reverse();
+function shift(k, by) {
+  const L = layers().reverse(), i = L.indexOf(k);
+  L.splice(i, 1);
+  L.splice(i + by, 0, k);
+  change((s) => { L.forEach((x, n) => { s.d[x].z = n; }); }, { anim: false });
+}
+// every ready-made patch in one searchable list
+const PATCHES = [
+  ...SYMTYPES.flatMap(([t, l]) => SYMS[t].map(([id, n]) => ({ cat: l, type: t, id, n }))),
+  ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => ({ cat: 'Chenille letters', text: c, n: 'Letter ' + c })),
+  ...[...'0123456789'].map((c) => ({ cat: 'Numbers', text: c, n: 'Number ' + c })),
+];
+let patchQ = '', patchCat = '';
+function patchHits(P) {
+  const q = patchQ.trim().toLowerCase();
+  if (!q && !patchCat) return [];
+  return PATCHES.filter((x) => P.modes.includes(x.text ? 'letters' : 'symbol') && !(x.type === 'editable' && /pocket/.test(selPlace)) && (!patchCat || x.cat === patchCat) && `${x.n} ${x.cat} patch`.toLowerCase().includes(q));
+}
+const patchGrid = (P) => { const L = patchHits(P); return L.length ? L.map((x) => (x.text ? `<button class="sym ltr" data-patch="${PATCHES.indexOf(x)}" title="${x.n}">${x.text}</button>` : `<button class="sym" data-patch="${PATCHES.indexOf(x)}" title="${x.n}" aria-label="${x.n}" style="background-image:url('${symURL({ ...S.d[selPlace].symbol, id: x.id })}')"></button>`)).join('') : (patchQ || patchCat) ? '<p class="note">No patch matches. You can upload your own logo instead.</p>' : ''; };
+function libraryHTML(P) {
+  if (!P.modes.includes('symbol') && !P.modes.includes('letters')) return '';
+  const cats = [...new Set(PATCHES.map((x) => x.cat))];
+  return `<div class="lbl">Patch library<b>${PATCHES.length} patches</b></div><input class="inp" type="search" id="patchQ" placeholder="Search: star, wing, flag, 7…" value="${esc(patchQ)}" aria-label="Search patches"><div class="opts">${cats.map((c) => `<button class="opt${c === patchCat ? ' on' : ''}" data-pcat="${c}">${c}</button>`).join('')}</div><div class="syms lib" id="patchGrid">${patchGrid(P)}</div>`;
 }
 function renderSize() {
   const u = S.unit, pr = price();
@@ -438,6 +541,8 @@ $('#panel').addEventListener('click', (e) => {
   if (!t) return;
   const ds = t.dataset;
   if (ds.mc) { matCat = ds.mc; renderMat(); $$('#v-mat .card').forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(14px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: i * 45, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' })); return; }
+  if (ds.trim) { change((s) => { s.trim[ds.trim] = ds.v; }); return; }
+  if (ds.follow) { change((s) => { delete s.c[ds.follow]; }); return; }
   if (ds.mat) { change((s) => { s.body = ds.mat; }); return; }
   if (ds.k) {
     const k = ds.k, v = BOOLS.has(k) ? ds.v === '1' : ds.v;
@@ -447,10 +552,11 @@ $('#panel').addEventListener('click', (e) => {
     if (k === 'lining' || k === 'zipout') { if (camView !== 'inside') setView('inside'); }
     return;
   }
+  if (ds.hex) used(ds.hex);
   if (ds.ck) { change((s) => { s.c[ds.ck] = ds.hex; }); return; }
   if (ds.preset) {
     const [n, P] = PRESETS[+ds.preset];
-    change((s) => { Object.assign(s.c, P); s.c.bandBase = P.body; s.c.hoodOut = P.body; s.c.collarOut = P.sleeves; s.c.inserts = P.sleeves; s.c.stripe = P.knitLines; }, { quiet: true });
+    change((s) => { teamColors(s, P); }, { quiet: true });
     toast(`${n} applied`);
     return;
   }
@@ -460,7 +566,7 @@ $('#panel').addEventListener('click', (e) => {
     if (row.dataset.crow) { colOpen = colOpen === row.dataset.crow ? '' : row.dataset.crow; $$('#v-colors .row').forEach((r) => r.classList.toggle('open', r.dataset.crow === colOpen)); }
     return;
   }
-  if (ds.pl) { selPlace = ds.pl; renderDesigns(); const want = PLACES[selPlace].v; if (camView !== want) setView(want); return; }
+  if (ds.pl) { choose(ds.pl); lookAt(selPlace); return; }
   if (ds.mode) {
     change((s) => {
       const pl = s.d[selPlace];
@@ -471,6 +577,16 @@ $('#panel').addEventListener('click', (e) => {
     if (ds.mode === 'upload' && !S.d[selPlace].upload.img) $('#file').click();
     return;
   }
+  if (ds.pcat) { patchCat = patchCat === ds.pcat ? '' : ds.pcat; renderView(); return; }
+  if (ds.patch) {
+    const x = PATCHES[+ds.patch];
+    change((s) => { const d = s.d[selPlace]; if (x.text) { d.mode = 'letters'; d.letters.text = x.text; } else { d.mode = 'symbol'; d.symbol.type = x.type; d.symbol.id = x.id; } });
+    return;
+  }
+  if (ds.up) { shift(ds.up, 1); return; }
+  if (ds.down) { shift(ds.down, -1); return; }
+  if (ds.off) { change((s) => { s.d[ds.off].mode = ''; }); return; }
+  if (ds.centre) { change((s) => { s.d[selPlace].at = { x: 0, y: 0, r: 0 }; }, { anim: false }); return; }
   if (ds.rm) { change((s) => { s.d[selPlace].mode = ''; }); return; }
   if (ds.upl) { $('#file').click(); return; }
   if (ds.dk) {
@@ -487,6 +603,14 @@ $('#panel').addEventListener('click', (e) => {
 });
 $('#panel').addEventListener('input', (e) => {
   const t = e.target, ds = t.dataset;
+  if (t.id === 'patchQ') { patchQ = t.value; $('#patchGrid').innerHTML = patchGrid(PLACES[selPlace]); return; }
+  if (ds.pick) { const c = t.value.trim().toLowerCase().replace(/^#?/, '#'); if (HEX.test(c)) live(() => setColor(ds.pick, ds.path, c)); return; }
+  if (ds.pose || ds.outline) {
+    const pl = S.d[selPlace], v = +t.value;
+    t.parentElement.querySelector('b').textContent = ds.pose ? v + (ds.pose === 'r' ? '°' : ' cm') : v ? v + '%' : 'None';
+    live(() => { if (ds.pose) pl.at[ds.pose] = v; else pl.name.outline = v; });
+    return;
+  }
   if (ds.din) { const [obj, f] = getPath(ds.din); live(() => { obj[f] = t.value; }); refreshChips(); return; }
   if (ds.meas) {
     const f = S.unit === 'cm' ? 2.54 : 1;
@@ -506,6 +630,13 @@ $('#panel').addEventListener('input', (e) => {
     live(() => { S.d[k][m].scale = v; });
   }
   if (t.id === 'noteIn') { S.note = t.value; clearTimeout(liveT); liveT = setTimeout(commit, 800); }
+});
+$('#panel').addEventListener('change', (e) => { // a colour was settled on
+  const t = e.target;
+  if (!t.dataset.pick) return;
+  const c = t.value.trim().toLowerCase().replace(/^#?/, '#');
+  if (HEX.test(c)) used(c); else toast('Type a colour like #1A4096');
+  renderView();
 });
 function refreshChips() {
   $$('#v-designs [data-pl]').forEach((b) => {
@@ -580,16 +711,22 @@ async function setUploadBg(on) {
 }
 
 /* ---------- view + zoom ---------- */
-const VIEWS = ['front', 'back', 'inside'], VLABEL = { front: 'Front', back: 'Back', inside: 'Inside' };
+const VLABEL = { front: 'Front', left: 'Left', back: 'Back', right: 'Right', inside: 'Inside' };
+const views = () => (in3D() ? ['front', 'left', 'back', 'right', 'inside'] : ['front', 'back', 'inside']);
+const turn = (d) => { const L = views(), n = L.length; setView(L[(Math.max(0, L.indexOf(camView)) + d + n) % n]); };
+const sideOf = (k) => (in3D() && SPOT[k].on === 'sleeve_L' ? 'left' : in3D() && SPOT[k].on === 'sleeve_R' ? 'right' : PLACES[k].v);
+function lookAt(k) { const v = sideOf(k); if (camView !== v) setView(v); else bridge.viewer?.go(v); }
 function setView(v) {
   camView = v;
   $('#view').innerHTML = I.view + VLABEL[v];
+  use3D.setState({ view: v });
   showJacket(true);
 }
-$('#view').onclick = () => setView(VIEWS[(VIEWS.indexOf(camView) + 1) % 3]);
+$('#view').onclick = () => turn(1);
 function setZoom(z) {
   zoomed = z;
-  modelWrap.className = z ? 'mid' : 'full';
+  modelWrap.className = z && !in3D() ? 'mid' : 'full';
+  if (in3D()) bridge.viewer?.zoom(z);
   $('#zoom').innerHTML = I.zoom + (z ? 'Fit' : 'Zoom');
   $('#zoom').classList.toggle('on', z);
 }
@@ -599,9 +736,8 @@ $('#reset').onclick = () => {
   const keep = { name: S.name };
   S = { ...DEF(), ...keep };
   setZoom(false);
-  camView = 'front';
-  $('#view').innerHTML = I.view + 'Front';
-  showJacket(true);
+  setView('front');
+  bridge.viewer?.reset();
   applyGrade();
   applyReal();
   commit();
@@ -641,7 +777,7 @@ $('#pShuf').onclick = () => {
   do { i = Math.random() * PRESETS.length | 0; } while (i === lastPreset);
   lastPreset = i;
   const [n, P] = PRESETS[i];
-  change((s) => { Object.assign(s.c, P); s.c.bandBase = P.body; s.c.hoodOut = P.body; s.c.collarOut = P.sleeves; s.c.inserts = P.sleeves; s.c.stripe = P.knitLines; }, { quiet: true });
+  change((s) => { teamColors(s, P); }, { quiet: true });
   toast(`Team colours: ${n}`);
 };
 
@@ -827,12 +963,16 @@ async function fontCSS(fams) {
 }
 async function exportPNG() {
   toast('Preparing your image…', 4000);
+  if (in3D()) { savePicture(bridge.viewer.snapshot(1200, 1500), camView); return; }
   const v = camView === 'inside' ? 'inside' : camView;
   const used = new Set(['Graduate']);
   for (const k in PLACES) { const pl = S.d[k]; if (!active(pl)) continue; if (pl.mode === 'name') used.add(FONT[pl.name.font].g); if (pl.mode === 'letters') used.add(FONT[pl.letters.font].g); }
   const css = await fontCSS([...used].filter(Boolean));
   let svg = jacketSVG(S, v, VB, ` width="1200" height="1500" style="--tex:${S.detail / 100}"`);
   if (css) svg = svg.replace(/(<svg[^>]*>)/, `$1<style>${css}</style>`);
+  savePicture(svgURL(svg), v);
+}
+function savePicture(src, v) {
   const img = new Image();
   img.onload = () => {
     const cv = document.createElement('canvas');
@@ -858,7 +998,7 @@ async function exportPNG() {
     }, 'image/png');
   };
   img.onerror = () => toast('Export failed — try again');
-  img.src = svgURL(svg);
+  img.src = src;
 }
 $$('#more button').forEach((b) => {
   b.onclick = () => {
@@ -907,8 +1047,9 @@ $('#rand').onclick = () => {
       s.pocketPiping = Math.random() < 0.2;
       s.shoulderPiping = false;
       const [, P] = pick(PRESETS);
-      Object.assign(s.c, P);
-      s.c.bandBase = P.body; s.c.hoodOut = P.body; s.c.collarOut = P.sleeves; s.c.inserts = P.sleeves; s.c.stripe = P.knitLines; s.c.piping = P.knitLines;
+      teamColors(s, P);
+      s.c.piping = P.knitLines;
+      s.split = false;
       s.grade = Math.random() * 4 | 0;
     }, { quiet: true });
     applyGrade();
@@ -925,8 +1066,8 @@ addEventListener('keydown', (e) => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
-  if (e.key === 'ArrowRight') setView(VIEWS[(VIEWS.indexOf(camView) + 1) % 3]);
-  if (e.key === 'ArrowLeft') setView(VIEWS[(VIEWS.indexOf(camView) + 2) % 3]);
+  if (e.key === 'ArrowRight') turn(1);
+  if (e.key === 'ArrowLeft') turn(-1);
   if (e.key === 'Escape') { cartP.classList.remove('open'); $('#more').classList.remove('open'); openLib(false); }
 }, { signal });
 
@@ -965,5 +1106,5 @@ if (build && !location.hash.startsWith('#d=')) {
 }
 addEventListener('load', posInd, { signal });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { posInd(); showJacket(false); });
-return () => { ac.abort(); store.api = null; };
+return () => { ac.abort(); off3D(); store.api = null; bridge.designer = null; };
 }

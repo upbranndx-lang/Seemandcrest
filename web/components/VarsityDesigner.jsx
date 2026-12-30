@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { initDesigner } from '../lib/designer';
+
+const Jacket3D = dynamic(() => import('./Jacket3D'), { ssr: false }); // three.js stays out of every other page
 
 // Imperative designer (lib/designer.js) mounted on the markup below.
 export default function VarsityDesigner() {
@@ -18,6 +21,7 @@ export default function VarsityDesigner() {
         <div id="modelWrap" className="full">
           <div id="shadow"></div>
           <div id="modelInner"><div id="breath"><div id="figs"></div><div id="scan"></div><div id="hotspots"></div></div></div>
+          <Jacket3D />
         </div>
 
         <div id="tabs" className="glass"><span id="tabInd" className="pill-on"></span></div>

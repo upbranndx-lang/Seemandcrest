@@ -11,6 +11,8 @@ const CN = {
   '#a0522d': 'Tan', '#a45248': 'Rust Tan', '#81533f': 'Dark Brown', '#9f885e': 'Camel Brown', '#c4c6c6': 'Silver',
 };
 const ALL = Object.keys(CN);
+const HEX = /^#[0-9a-f]{6}$/;
+const cname = (h) => CN[h] || `Custom ${String(h).toUpperCase()}`; // colours typed in by the customer have no stock name
 const hx = (s) => s.split(' ').map((c) => '#' + c);
 const MAT = {
   'Melton Wool': { cat: 'wool', body: 70, sleeve: 50, raglan: 60, fx: 'felt', colors: hx('ffffff fffed0 d1c4a4 000000 565656 99999a 174633 44883e 4f583d 152347 1a4096 83c2e7 005355 3b275b dd1d58 fed0e4 601f2a a01526 e00000 e95926 ffb81c b7923e eadc32 81533f 9f885e') },
@@ -75,6 +77,20 @@ const PLACES = {
   back_middle: { n: 'Back Middle', p: 90, v: 'back', modes: ['name', 'letters', 'symbol', 'upload'], max: 10, g: { x: 250, y: 282, w: 170, h: 150 } },
   back_bottom: { n: 'Back Bottom', p: 50, v: 'back', modes: ['name'], max: 22, g: { x: 250, y: 420, w: 200, h: 34, arc: -1 } },
 };
+// 3D position of each placement: chart, centre and box in metres on the flat panel, and how far its centre may be dragged.
+// The limits keep a design inside the area its price is for.
+const SPOT = {
+  front_center: { on: 'front', x: 0, y: -0.163, w: 0.25, h: 0.05, dx: 0.03, dy: 0.025 },
+  left_chest: { on: 'front', x: 0.135, y: -0.21, w: 0.105, h: 0.115, dx: 0.05, dy: 0.09 },
+  right_chest: { on: 'front', x: -0.135, y: -0.21, w: 0.105, h: 0.115, dx: 0.05, dy: 0.09 },
+  left_pocket: { on: 'front', x: 0.105, y: -0.455, w: 0.07, h: 0.07, dx: 0.05, dy: 0.07 },
+  right_pocket: { on: 'front', x: -0.105, y: -0.455, w: 0.07, h: 0.07, dx: 0.05, dy: 0.07 },
+  left_sleeve: { on: 'sleeve_L', x: -0.03, y: -0.26, w: 0.095, h: 0.11, dx: 0.05, dy: 0.11 },
+  right_sleeve: { on: 'sleeve_R', x: 0.03, y: -0.26, w: 0.095, h: 0.11, dx: 0.05, dy: 0.11 },
+  back_top: { on: 'back', x: 0, y: -0.095, w: 0.34, h: 0.055, dx: 0.05, dy: 0.03 },
+  back_middle: { on: 'back', x: 0, y: -0.30, w: 0.29, h: 0.25, dx: 0.10, dy: 0.08 },
+  back_bottom: { on: 'back', x: 0, y: -0.52, w: 0.34, h: 0.055, dx: 0.08, dy: 0.04 },
+};
 const MODES = { name: 'Name', letters: 'Letters', symbol: 'Symbol', upload: 'Upload' };
 const SYMTYPES = [['badges', 'Badges'], ['editable', 'Editable Badges'], ['flags', 'Flags'], ['mascots', 'Mascots']];
 const SYMS = {
@@ -111,7 +127,7 @@ const toHex = (a) => '#' + a.map((v) => Math.max(0, Math.min(255, Math.round(v))
 const shade = (h, a) => toHex(rgb(h).map((v) => v + a));
 const lum = (h) => { const [r, g, b] = rgb(h); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
 const nearest = (h, list) => {
-  if (list.includes(h)) return h;
+  if (list.includes(h) || !CN[h]) return h; // a custom colour is dyed to order, so no material's stock list applies
   const a = rgb(h);
   let best = list[0], bd = Infinity;
   for (const c of list) { const b = rgb(c), d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2; if (d < bd) { bd = d; best = c; } }
@@ -125,10 +141,12 @@ const svgURL = (s) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s
 function pd() {
   return {
     mode: '',
-    name: { text: '', font: 'Baseball', fill: '#ffffff', stroke: '#000000', appearance: 'Straight', scale: 100 },
+    name: { text: '', font: 'Baseball', fill: '#ffffff', stroke: '#000000', appearance: 'Straight', scale: 100, outline: 100 },
     letters: { text: '', font: 'Varsity', treatment: 'Felt Patch', appearance: 'Straight', fill: '#ffffff', border: '#000000', outer: '#ffffff', scale: 100 },
-    symbol: { type: 'badges', id: 'shield', c1: '#ffb81c', c2: '#152347', c3: '#ffffff', t1: 'EST', t2: '27' },
+    symbol: { type: 'badges', id: 'shield', c1: '#ffb81c', c2: '#152347', c3: '#ffffff', t1: 'EST', t2: '27', scale: 100 },
     upload: { img: '', raw: '', bg: false, scale: 100 },
+    at: { x: 0, y: 0, r: 0 }, // moved from the placement's centre: cm right, cm up, degrees clockwise
+    z: 0, // layer: higher lies on top
   };
 }
 function DEF() {
@@ -141,10 +159,12 @@ function DEF() {
     collar: 'Classic Standup Collar', pockets: 'Slash Pockets', knit: 'Two Lines Knit', cuff: 'Classic Knit Cuff',
     closure: 'Button', flap: false, lining: 'Quilted', zipout: false, chestPocket: false, inserts: 'None',
     sleeveStripe: false, pocketPiping: false, shoulderPiping: false,
+    split: false, sleeveR: 'Cowhide Leather', // split: the right sleeve has its own material and colour
+    trim: { collar: 'knit', cuffs: 'knit', band: 'knit', pockets: 'sleeves' },
     c: {
       body: '#152347', sleeves: '#ffffff', buttons: '#ffffff', zip: '#c4c6c6', pockets: '#ffffff', lining: '#000000',
       knitBase: '#152347', knitLines: '#ffffff', knitBorder: '#ffb81c', collarOut: '#ffffff', collarIn: '#152347',
-      hoodOut: '#152347', hoodIn: '#ffffff', bandBase: '#152347', bandStripe: '#ffffff', inserts: '#ffffff', stripe: '#ffffff', piping: '#ffffff',
+      hoodOut: '#152347', hoodIn: '#ffffff', bandBase: '#152347', bandStripe: '#ffffff', inserts: '#ffffff', stripe: '#ffffff', piping: '#ffffff', sleeveR: '#ffffff',
     },
     d, size: '', unit: 'in', custom: { chest: 24, sleeve: 25.5, across: 19, half: 6.75, back: 26.5 }, note: '', grade: 0, detail: 80,
   };
@@ -158,7 +178,12 @@ function clean(s) {
   for (const k of ['collar', 'pockets', 'cuff', 'closure', 'lining', 'inserts']) one(s, k, Object.keys(PR[k]), b[k]);
   one(s, 'size', ['Custom', ...SIZES.map((z) => z.n)], '');
   one(s, 'unit', ['in', 'cm'], 'in');
-  for (const k in b.c) one(s.c, k, ALL, b.c[k]);
+  for (const k in s.c) if (!(k in b.c) && !OWN.includes(k)) delete s.c[k];
+  for (const k in b.c) if (!HEX.test(s.c[k])) s.c[k] = b.c[k];
+  for (const k of OWN) if (!HEX.test(s.c[k])) delete s.c[k]; // absent: follows the knit base
+  for (const k in s.trim) if (!(k in b.trim)) delete s.trim[k];
+  for (const k in b.trim) one(s.trim, k, k === 'pockets' ? ['sleeves', 'body'] : ['knit', 'body', 'sleeves'], b.trim[k]);
+  s.split = s.split === true;
   for (const [k, , lo, hi] of MEAS) s.custom[k] = num(s.custom[k], b.custom[k], lo, hi);
   s.name = String(s.name);
   s.note = String(s.note);
@@ -167,7 +192,7 @@ function clean(s) {
   for (const p in s.d) {
     const pl = s.d[p], z = pd();
     one(pl, 'mode', PLACES[p].modes, '');
-    for (const m of ['name', 'letters', 'symbol']) for (const k in z[m]) if (/^#/.test(z[m][k])) one(pl[m], k, ALL, z[m][k]);
+    for (const m of ['name', 'letters', 'symbol']) for (const k in z[m]) if (/^#/.test(z[m][k]) && !HEX.test(pl[m][k])) pl[m][k] = z[m][k];
     for (const m of ['name', 'letters']) { pl[m].text = String(pl[m].text); one(pl[m], 'font', Object.keys(FONT), z[m].font); pl[m].scale = num(pl[m].scale, 100, 40, 170); }
     one(pl.symbol, 'type', Object.keys(SYMS), z.symbol.type);
     one(pl.symbol, 'id', SYMS[pl.symbol.type].map((x) => x[0]), SYMS[pl.symbol.type][0][0]);
@@ -175,20 +200,26 @@ function clean(s) {
     pl.symbol.t2 = String(pl.symbol.t2);
     for (const k of ['img', 'raw']) if (!/^data:image\/png;base64,[\w+/=]+$/.test(pl.upload[k])) pl.upload[k] = '';
     pl.upload.scale = num(pl.upload.scale, 100, 40, 120);
+    pl.symbol.scale = num(pl.symbol.scale, 100, 40, 170);
+    pl.name.outline = num(pl.name.outline, 100, 0, 200);
+    pl.at = { x: num(pl.at.x, 0, -SPOT[p].dx * 100, SPOT[p].dx * 100), y: num(pl.at.y, 0, -SPOT[p].dy * 100, SPOT[p].dy * 100), r: num(pl.at.r, 0, -180, 180) };
+    pl.z = Math.round(num(pl.z, 0, 0, 99));
   }
 }
+const OWN = ['collarKnit', 'cuffs', 'band']; // parts that can leave the shared knit base colour
 function merge(src) {
   const s = DEF();
   if (!src || typeof src !== 'object') return s;
   for (const k in s) {
     if (!(k in src)) continue;
-    if (k === 'c' || k === 'custom') Object.assign(s[k], src[k]);
-    else if (k === 'd') for (const p in s.d) { const x = src.d && src.d[p]; if (src.d && !x) s.d[p].mode = ''; if (x) { s.d[p].mode = x.mode || ''; for (const m of ['name', 'letters', 'symbol', 'upload']) Object.assign(s.d[p][m], x[m] || {}); } }
+    if (k === 'c' || k === 'custom' || k === 'trim') Object.assign(s[k], src[k]);
+    else if (k === 'd') for (const p in s.d) { const x = src.d && src.d[p]; if (src.d && !x) s.d[p].mode = ''; if (x) { s.d[p].mode = x.mode || ''; for (const m of ['name', 'letters', 'symbol', 'upload', 'at']) Object.assign(s.d[p][m], x[m] || {}); if ('z' in x) s.d[p].z = x.z; } }
     else s[k] = src[k];
   }
   clean(s);
   if (!MAT[s.body]) s.body = 'Melton Wool';
   if (!MAT[s.sleeves]) s.sleeves = s.body;
+  if (!MAT[s.sleeveR]) s.sleeveR = s.sleeves;
   fix(s);
   return s;
 }
@@ -198,14 +229,25 @@ const active = (pl) => !!pl && (
       : pl.mode === 'symbol' ? !!pl.symbol.id
         : pl.mode === 'upload' ? !!(pl.upload.img || pl.upload.art) : false);
 const pocketColors = (s) => { const a = MAT[s.body].colors, b = MAT[s.sleeves].colors; return ALL.filter((c) => a.includes(c) || b.includes(c)); };
+// trim parts: ribbed knit unless the customer picks one of the jacket's own two materials
+const KNIT_COLLAR = /Standup|^Classic Band/;
+const TRIM_KEY = { collar: 'collarKnit', cuffs: 'cuffs', band: 'band' };
+const trimMaterial = (s, part) => (s.trim[part] === 'body' ? s.body : s.trim[part] === 'sleeves' ? s.sleeves : 'Ribbed Knit');
+const trimColor = (s, part) => s.c[TRIM_KEY[part]] || s.c.knitBase;
+const trimList = (s, part) => (s.trim[part] === 'knit' ? ALL : MAT[trimMaterial(s, part)].colors);
+const sleeveOf = (s, side) => (side === 'R' && s.split ? { mat: s.sleeveR, color: s.c.sleeveR } : { mat: s.sleeves, color: s.c.sleeves });
 const FIELDS = [
   ['body', 'Body', (s) => MAT[s.body].colors],
   ['sleeves', 'Sleeves', (s) => MAT[s.sleeves].colors],
+  ['sleeveR', 'Right Sleeve', (s) => MAT[s.sleeveR].colors, (s) => s.split],
   ['buttons', 'Buttons', () => ALL, (s) => s.closure === 'Button' || s.flap || s.pockets === 'Flap Pockets' || s.pockets === 'Snap Pockets'],
   ['zip', 'Zipper', () => ALL, (s) => s.closure === 'Zipper' || s.flap || s.collar === 'Zippered Hood' || s.pockets === 'Zipper Pockets' || s.zipout],
   ['pockets', 'Pockets', pocketColors],
   ['lining', 'Inside Lining', (s) => LINING_COLORS[s.lining]],
   ['knitBase', 'Knit Base', () => ALL],
+  ['collarKnit', 'Collar', (s) => trimList(s, 'collar'), (s) => KNIT_COLLAR.test(s.collar)],
+  ['cuffs', 'Cuffs', (s) => trimList(s, 'cuffs')],
+  ['band', 'Waistband', (s) => trimList(s, 'band')],
   ['knitLines', 'Knit Lines', () => ALL, (s) => s.knit !== 'Plain Knit'],
   ['knitBorder', 'Knit Border', () => ALL, (s) => /Border/.test(s.knit)],
   ['collarOut', 'Collar Outside', (s) => MAT[s.sleeves].colors, (s) => s.collar === 'Pro (Shirt) Collar'],
@@ -222,12 +264,13 @@ function fix(s) {
   const notes = [];
   const allowed = SLEEVES_FOR(s.body);
   if (!allowed.includes(s.sleeves)) { s.sleeves = allowed[0]; notes.push(`Sleeves set to ${s.sleeves}: only Melton Wool bodies take a different sleeve`); }
+  if (!s.split) { s.sleeveR = s.sleeves; s.c.sleeveR = s.c.sleeves; }
+  if (!allowed.includes(s.sleeveR)) s.sleeveR = allowed[0];
   if (s.body === 'Polyester Satin' && s.flap) { s.flap = false; notes.push('Flap is not available on Polyester Satin'); }
   for (const [k, label, list, show] of FIELDS) {
-    const L = list(s);
-    if (!L.includes(s.c[k])) {
-      const n = nearest(s.c[k], L);
-      if (!show || show(s)) notes.push(`${label} colour changed to ${CN[n]}: ${CN[s.c[k]]} isn't made in that material`);
+    const L = list(s), n = s.c[k] && nearest(s.c[k], L); // no colour: the part follows the knit base
+    if (n !== s.c[k]) {
+      if (!show || show(s)) notes.push(`${label} colour changed to ${cname(n)}: ${cname(s.c[k])} isn't made in that material`);
       s.c[k] = n;
     }
   }
@@ -241,13 +284,14 @@ function sizeCost(s) {
   const big = SIZES[SIZES.length - 1];
   return big.p + Math.ceil(Math.max(m.chest - big.in[0], m.back - big.in[4]));
 }
-const sleeveCost = (s, mat = s.sleeves, style = s.sleeveStyle) => (style === 'Raglan' ? MAT[mat].raglan : MAT[mat].sleeve);
+const pairCost = (mat, style) => (style === 'Raglan' ? MAT[mat].raglan : MAT[mat].sleeve);
+const sleeveCost = (s, mat = s.sleeves, style = s.sleeveStyle, right = s.split ? s.sleeveR : mat) => (pairCost(mat, style) + pairCost(right, style)) / 2; // two different sleeves: half of each pair
 function price(s) {
   const items = [];
   const add = (g, label, amt) => items.push({ g, label, amt });
   add('mat', 'Varsity base', BASE);
   add('mat', `Body · ${s.body}`, MAT[s.body].body);
-  add('mat', `Sleeves · ${s.sleeves} (${s.sleeveStyle})`, sleeveCost(s));
+  add('mat', `Sleeves · ${s.sleeves}${s.split && s.sleeveR !== s.sleeves ? ' + ' + s.sleeveR : ''} (${s.sleeveStyle})`, sleeveCost(s));
   add('style', `Collar · ${s.collar}`, PR.collar[s.collar]);
   add('style', `Pockets · ${s.pockets}`, PR.pockets[s.pockets]);
   add('style', `Knit · ${s.knit}`, 0);
@@ -412,7 +456,8 @@ function sleeveVol(s, p, d, m) {
   return vol(d, p, { edge: 18, eo: 0.34, folds: FOLD.s.map(M), fo: 1 + sh * 0.5, hl: [M(HL.s)], hw: 14, ho: 0.14, spec: fx.satin ? [M(HL.s), M(HL.s2)] : [M(HL.s)], so: sh * (fx.satin ? 0.7 : 0.5), sw: fx.satin ? 7 : 4 });
 }
 function knit(top, bot, s, p, dk = 0, o = {}) {
-  const c = s.c, d = poly([...top, ...bot.slice().reverse()]);
+  const c = o.part ? { ...s.c, knitBase: trimColor(s, o.part) } : s.c, d = poly([...top, ...bot.slice().reverse()]);
+  if (o.part && trimMaterial(s, o.part) !== 'Ribbed Knit') return fab(d, shade(c.knitBase, dk), trimMaterial(s, o.part), p, 'p') + `<path d="${d}" fill="url(#${p}-${o.sh || 'knitsh'})"/>`;
   let h = `<path d="${d}" fill="${shade(c.knitBase, dk)}"/>`;
   for (const [a, b, t] of KNIT_BANDS[o.plain ? 'Plain Knit' : s.knit]) h += `<path d="${band(top, bot, a, b)}" fill="${shade(t === 'l' ? c.knitLines : c.knitBorder, dk)}"/>`;
   const n = Math.max(6, Math.round(Math.max(plen(top), plen(bot)) / 2.7));
@@ -432,8 +477,8 @@ function sleeve(s, p, d, m) {
   const T = MP(CUFF.t), B = MP(CUFF.b);
   if (s.cuff === 'Pro Cuff') {
     const mt = T.map((q, i) => lerp(q, B[i], 0.5));
-    h += fab(band(T, mt), c.sleeves, s.sleeves, p, 'p') + stitch(opn(T.map((q, i) => lerp(q, B[i], 0.1))), c.sleeves) + knit(mt, B, s, p, 0, { plain: 1, top: 1 });
-  } else h += knit(T, B, s, p, 0, { top: 1 });
+    h += fab(band(T, mt), c.sleeves, s.sleeves, p, 'p') + stitch(opn(T.map((q, i) => lerp(q, B[i], 0.1))), c.sleeves) + knit(mt, B, s, p, 0, { plain: 1, top: 1, part: 'cuffs' });
+  } else h += knit(T, B, s, p, 0, { top: 1, part: 'cuffs' });
   return h;
 }
 function seams(s, back) {
@@ -505,8 +550,8 @@ function collarBack(s, p) {
 function collarInner(s, p) {
   const c = s.c;
   switch (s.collar) {
-    case 'Classic Standup Collar': case 'Overlap Standup Collar': return knit(CB.t, CB.b, s, p, -26, { sh: 'inner' });
-    case 'Classic Band Collar': return knit(CB.bt, CB.b, s, p, -26, { sh: 'inner' });
+    case 'Classic Standup Collar': case 'Overlap Standup Collar': return knit(CB.t, CB.b, s, p, -26, { sh: 'inner', part: 'collar' });
+    case 'Classic Band Collar': return knit(CB.bt, CB.b, s, p, -26, { sh: 'inner', part: 'collar' });
     case 'Band Collar': case 'Band Collar with Stripe': { const d = band(CB.bt, CB.b); return fab(d, shade(c.bandBase, -22), s.body, p, 'p') + `<path d="${d}" fill="url(#${p}-inner)"/>`; }
     case 'Pro (Shirt) Collar': { const d = band(CB.pt, CB.b); return `<path d="${d}" fill="${shade(c.collarIn, -12)}"/><path d="${d}" fill="url(#${p}-inner)"/>`; }
     default: return '';
@@ -516,9 +561,9 @@ function collarFront(s, p) {
   const c = s.c;
   const halves = (T, B, fn) => [false, true].map((m) => { const t = m ? MX(T) : T, b = m ? MX(B) : B; return castSh(t, b, p) + fn(t, b) + roll(t); }).join('');
   switch (s.collar) {
-    case 'Classic Standup Collar': return halves(CF.t, CF.b, (t, b) => knit(t, b, s, p));
-    case 'Overlap Standup Collar': return castSh(CF.t, CF.b, p) + knit(CF.t, CF.b, s, p) + roll(CF.t) + castSh(CF.ot, CF.ob, p) + knit(CF.ot, CF.ob, s, p) + roll(CF.ot) + snap(245, 94, c.buttons, p, 3.6);
-    case 'Classic Band Collar': return halves(CF.bt, CF.b, (t, b) => knit(t, b, s, p));
+    case 'Classic Standup Collar': return halves(CF.t, CF.b, (t, b) => knit(t, b, s, p, 0, { part: 'collar' }));
+    case 'Overlap Standup Collar': return castSh(CF.t, CF.b, p) + knit(CF.t, CF.b, s, p, 0, { part: 'collar' }) + roll(CF.t) + castSh(CF.ot, CF.ob, p) + knit(CF.ot, CF.ob, s, p, 0, { part: 'collar' }) + roll(CF.ot) + snap(245, 94, c.buttons, p, 3.6);
+    case 'Classic Band Collar': return halves(CF.bt, CF.b, (t, b) => knit(t, b, s, p, 0, { part: 'collar' }));
     case 'Band Collar': case 'Band Collar with Stripe': return halves(CF.bt, CF.b, (t, b) => bandCollar(t, b, s, p));
     case 'Pro (Shirt) Collar': {
       const fold = 'M212 62 C222 74 236 89 248 102', w = `${fold} L217 142 C206 120 196 98 190 82 C192 72 200 64 212 62 Z`;
@@ -531,8 +576,8 @@ function collarFront(s, p) {
 function collarBackView(s, p) {
   const c = s.c;
   switch (s.collar) {
-    case 'Classic Standup Collar': case 'Overlap Standup Collar': return castSh(CBV.t, CBV.b, p) + knit(CBV.t, CBV.b, s, p) + roll(CBV.t);
-    case 'Classic Band Collar': return castSh(CBV.bt, CBV.b, p) + knit(CBV.bt, CBV.b, s, p) + roll(CBV.bt);
+    case 'Classic Standup Collar': case 'Overlap Standup Collar': return castSh(CBV.t, CBV.b, p) + knit(CBV.t, CBV.b, s, p, 0, { part: 'collar' }) + roll(CBV.t);
+    case 'Classic Band Collar': return castSh(CBV.bt, CBV.b, p) + knit(CBV.bt, CBV.b, s, p, 0, { part: 'collar' }) + roll(CBV.bt);
     case 'Band Collar': case 'Band Collar with Stripe': return castSh(CBV.bt, CBV.b, p) + bandCollar(CBV.bt, CBV.b, s, p) + roll(CBV.bt);
     case 'Pro (Shirt) Collar': { const d = 'M198 56 Q250 42 302 56 C306 68 310 80 314 94 Q250 82 186 94 C190 80 194 68 198 56 Z'; return `<path d="${d}" fill="#000" opacity=".45" transform="translate(0 4)" filter="url(#${p}-b3)"/>` + fab(d, c.collarOut, s.sleeves, p, 'p') + stitch('M190 88 Q250 76 310 88', c.collarOut) + line('M198 57 Q250 43 302 57', '#fff', 1.4, ' stroke-opacity=".22"'); }
     default: return '';
@@ -582,7 +627,7 @@ function nameSVG(p, n, g) {
   const F = FONT[n.font] || FONT.Baseball, arc = g.arc && n.appearance === 'Arched';
   const k = Math.max(0.4, Math.min(1.7, (n.scale || 100) / 100));
   const fs = R1(Math.min(g.h * (arc ? 1.15 : 1), (arc ? g.w * 1.15 : g.w) / Math.max(1, t.length * F.w)) * k);
-  const st = `font-family="${F.f}" font-size="${fs}" fill="${n.fill}" stroke="${n.stroke}" stroke-width="${R1(Math.max(1, fs * 0.12))}" stroke-linejoin="round" paint-order="stroke" text-anchor="middle" filter="url(#${p}-ds)"`;
+  const st = `font-family="${F.f}" font-size="${fs}" fill="${n.fill}" stroke="${n.stroke}" stroke-width="${R1(fs * 0.12 * n.outline / 100)}" stroke-linejoin="round" paint-order="stroke" text-anchor="middle" filter="url(#${p}-ds)"`;
   if (arc) {
     const id = `${p}a${++arcN}`, hw = g.w / 2;
     const d = g.arc > 0 ? `M${g.x - hw} ${R1(g.y + fs * 0.5)} Q${g.x} ${R1(g.y - g.h * 1.1)} ${g.x + hw} ${R1(g.y + fs * 0.5)}` : `M${g.x - hw} ${R1(g.y - fs * 0.3)} Q${g.x} ${R1(g.y + g.h * 1.2)} ${g.x + hw} ${R1(g.y - fs * 0.3)}`;
@@ -659,11 +704,12 @@ function jacket(s, view, p) {
   let h = '';
   if (!back) h += hood ? hoodBehind(s, p) : collarBack(s, p);
   h += inside ? insideBody(s, p, bodyD) : fab(bodyD, c.body, s.body, p, 'b') + bodyVol(s, p, bodyD, back);
-  h += sleeve(s, p, slD, false) + sleeve(s, p, mir(slD), true);
+  const side = (m) => { const z = sleeveOf(s, m); return { ...s, sleeves: z.mat, c: { ...s.c, sleeves: z.color } }; };
+  h += sleeve(side(back ? 'L' : 'R'), p, slD, false) + sleeve(side(back ? 'R' : 'L'), p, mir(slD), true);
   if (inside) {
     const T = arc3([176, 452], [197, 456.5], [218, 458], 8), B = arc3([180, 501], [199, 505], [218, 506], 8);
-    h += knit(T, B, s, p, 0, { top: 1 }) + knit(MX(T), MX(B), s, p, 0, { top: 1 });
-  } else h += knit(WAIST.t, WAIST.b, s, p, 0, { top: 1 }) + inserts(s, p, back) + seams(s, back);
+    h += knit(T, B, s, p, 0, { top: 1, part: 'band' }) + knit(MX(T), MX(B), s, p, 0, { top: 1, part: 'band' });
+  } else h += knit(WAIST.t, WAIST.b, s, p, 0, { top: 1, part: 'band' }) + inserts(s, p, back) + seams(s, back);
   if (!back && !inside) h += pocket(s, p, false) + pocket(s, p, true) + chestPocket(s, p) + closure(s, p);
   if (back) h += hood ? hoodBack(s, p) : collarBackView(s, p);
   else h += hood ? hoodCords(s, p) : collarFront(s, p);
@@ -684,28 +730,32 @@ const symURL = (y) => svgURL(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-
 function spec(s) {
   const c = s.c, L = [];
   L.push(`${s.name}`);
-  L.push(`Body: ${s.body}, ${CN[c.body]} | Sleeves: ${s.sleeves} ${s.sleeveStyle}, ${CN[c.sleeves]}`);
-  L.push(`Collar: ${s.collar} | Pockets: ${s.pockets} (${CN[c.pockets]})${s.chestPocket ? ' + chest pocket' : ''}${s.pocketPiping ? ' + piping' : ''}`);
-  L.push(`Knit: ${s.knit} (base ${CN[c.knitBase]}${s.knit !== 'Plain Knit' ? ', lines ' + CN[c.knitLines] : ''}${/Border/.test(s.knit) ? ', border ' + CN[c.knitBorder] : ''}) | Cuffs: ${s.cuff}`);
-  L.push(`Closure: ${s.closure}${s.flap ? ' + flap' : ''} (${s.closure === 'Zipper' && !s.flap ? 'zip ' + CN[c.zip] : 'buttons ' + CN[c.buttons]}) | Lining: ${s.lining}, ${CN[c.lining]}${s.zipout ? ' + 1/2 zip-out' : ''}`);
+  L.push(`Body: ${s.body}, ${cname(c.body)} | ${s.split ? 'Left sleeve' : 'Sleeves'}: ${s.sleeves} ${s.sleeveStyle}, ${cname(c.sleeves)}${s.split ? ` | Right sleeve: ${s.sleeveR}, ${cname(c.sleeveR)}` : ''}`);
+  L.push(`Collar: ${s.collar} | Pockets: ${s.pockets} (${cname(c.pockets)})${s.chestPocket ? ' + chest pocket' : ''}${s.pocketPiping ? ' + piping' : ''}`);
+  L.push(`Knit: ${s.knit} (base ${cname(c.knitBase)}${s.knit !== 'Plain Knit' ? ', lines ' + cname(c.knitLines) : ''}${/Border/.test(s.knit) ? ', border ' + cname(c.knitBorder) : ''}) | Cuffs: ${s.cuff}`);
+  L.push(`Closure: ${s.closure}${s.flap ? ' + flap' : ''} (${s.closure === 'Zipper' && !s.flap ? 'zip ' + cname(c.zip) : 'buttons ' + cname(c.buttons)}) | Lining: ${s.lining}, ${cname(c.lining)}${s.zipout ? ' + 1/2 zip-out' : ''}`);
   const ex = [];
-  if (s.inserts !== 'None') ex.push(`${s.inserts} shoulder inserts (${CN[c.inserts]})`);
+  for (const [k, n] of [['collar', 'collar'], ['cuffs', 'cuffs'], ['band', 'waistband']]) if ((k !== 'collar' || KNIT_COLLAR.test(s.collar)) && (s.trim[k] !== 'knit' || c[TRIM_KEY[k]])) ex.push(`${n} in ${trimMaterial(s, k)}, ${cname(trimColor(s, k))}`);
+  if (s.trim.pockets === 'body') ex.push(`pockets in ${s.body}`);
+  if (s.inserts !== 'None') ex.push(`${s.inserts} shoulder inserts (${cname(c.inserts)})`);
   if (s.shoulderPiping) ex.push('shoulder piping');
-  if (s.sleeveStripe) ex.push(`sleeve stripes (${CN[c.stripe]})`);
-  if (s.pocketPiping || s.shoulderPiping) ex.push(`piping ${CN[c.piping]}`);
-  if (/Hood/.test(s.collar)) ex.push(`hood ${CN[c.hoodOut]} / inside ${CN[c.hoodIn]}`);
-  if (s.collar === 'Pro (Shirt) Collar') ex.push(`collar ${CN[c.collarOut]} / inside ${CN[c.collarIn]}`);
-  if (/^Band Collar/.test(s.collar)) ex.push(`band ${CN[c.bandBase]}${s.collar === 'Band Collar with Stripe' ? ' / stripe ' + CN[c.bandStripe] : ''}`);
+  if (s.sleeveStripe) ex.push(`sleeve stripes (${cname(c.stripe)})`);
+  if (s.pocketPiping || s.shoulderPiping) ex.push(`piping ${cname(c.piping)}`);
+  if (/Hood/.test(s.collar)) ex.push(`hood ${cname(c.hoodOut)} / inside ${cname(c.hoodIn)}`);
+  if (s.collar === 'Pro (Shirt) Collar') ex.push(`collar ${cname(c.collarOut)} / inside ${cname(c.collarIn)}`);
+  if (/^Band Collar/.test(s.collar)) ex.push(`band ${cname(c.bandBase)}${s.collar === 'Band Collar with Stripe' ? ' / stripe ' + cname(c.bandStripe) : ''}`);
   if (ex.length) L.push('Extras: ' + ex.join(', '));
   for (const k in PLACES) {
     const pl = s.d[k];
     if (!active(pl)) continue;
     let d = '';
-    if (pl.mode === 'name') d = `Name "${pl.name.text}" (${pl.name.font}, ${CN[pl.name.fill]} / ${CN[pl.name.stroke]} stroke${PLACES[k].g.arc ? ', ' + pl.name.appearance : ''})`;
-    if (pl.mode === 'letters') d = `Letters "${pl.letters.text}" (${pl.letters.font}, ${pl.letters.treatment}, ${pl.letters.appearance}, ${CN[pl.letters.fill]} / ${CN[pl.letters.border]} / ${CN[pl.letters.outer]})`;
-    if (pl.mode === 'symbol') d = `Symbol ${describe(pl)}${pl.symbol.type === 'editable' ? ` "${[pl.symbol.t1, pl.symbol.t2].filter(Boolean).join(' / ')}"` : ''}${pl.symbol.type !== 'flags' ? ` (${CN[pl.symbol.c1]}, ${CN[pl.symbol.c2]}, ${CN[pl.symbol.c3]})` : ''}`;
+    if (pl.mode === 'name') d = `Name "${pl.name.text}" (${pl.name.font}, ${cname(pl.name.fill)} / ${cname(pl.name.stroke)} stroke${PLACES[k].g.arc ? ', ' + pl.name.appearance : ''})`;
+    if (pl.mode === 'letters') d = `Letters "${pl.letters.text}" (${pl.letters.font}, ${pl.letters.treatment}, ${pl.letters.appearance}, ${cname(pl.letters.fill)} / ${cname(pl.letters.border)} / ${cname(pl.letters.outer)})`;
+    if (pl.mode === 'symbol') d = `Symbol ${describe(pl)}${pl.symbol.type === 'editable' ? ` "${[pl.symbol.t1, pl.symbol.t2].filter(Boolean).join(' / ')}"` : ''}${pl.symbol.type !== 'flags' ? ` (${cname(pl.symbol.c1)}, ${cname(pl.symbol.c2)}, ${cname(pl.symbol.c3)})` : ''}`;
     if (pl.mode === 'upload') d = 'Uploaded artwork (customer sends the file separately)';
-    L.push(`${PLACES[k].n}: ${d}`);
+    const { x, y, r } = pl.at, by = [x && `${R1(Math.abs(x))} cm ${x > 0 ? 'right' : 'left'}`, y && `${R1(Math.abs(y))} cm ${y > 0 ? 'up' : 'down'}`, r && `turned ${Math.round(r)}°`].filter(Boolean).join(', ');
+    const size = pl[pl.mode].scale;
+    L.push(`${PLACES[k].n}: ${d}${size && size !== 100 ? `, size ${Math.round(size)}%` : ''}${pl.mode === 'name' && pl.name.outline !== 100 ? `, outline ${Math.round(pl.name.outline)}%` : ''}${by ? `, moved ${by}` : ''}${pl.z ? `, layer ${pl.z}` : ''}`);
   }
   L.push(s.size === 'Custom' ? `Size: custom, ${MEAS.map(([k, l]) => `${l.split(' · ')[1].toLowerCase()} ${s.custom[k]} in`).join(', ')}` : `Size: ${s.size}`);
   if (s.note.trim()) L.push(`Notes: ${s.note.trim()}`);
@@ -716,8 +766,8 @@ function spec(s) {
 function orderItem(s) {
   const { grade, detail, d, ...o } = clone(s);
   o.d = {};
-  for (const k in d) if (active(d[k])) { const m = d[k].mode; o.d[k] = { mode: m, [m]: m === 'upload' ? { art: true, bg: !!d[k].upload.bg, scale: d[k].upload.scale } : d[k][m] }; }
+  for (const k in d) if (active(d[k])) { const m = d[k].mode; o.d[k] = { mode: m, at: d[k].at, z: d[k].z, [m]: m === 'upload' ? { art: true, bg: !!d[k].upload.bg, scale: d[k].upload.scale } : d[k][m] }; }
   return o;
 }
 
-export { CN, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price, describe, VB, jacketSVG, orderItem, swatchSVG, symURL, spec };
+export { CN, cname, HEX, SPOT, KNIT_BANDS, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, sleeveOf, symSVG, shade, lum, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price, describe, VB, jacketSVG, orderItem, swatchSVG, symURL, spec };

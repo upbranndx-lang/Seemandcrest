@@ -34,11 +34,13 @@ const text = (max) => z.string().trim().min(1).max(max);
 const hex = z.string().regex(/^#[0-9a-f]{6}$/);
 const scale = z.number().min(40).max(170);
 const font = z.string().max(40), look = z.string().max(20);
+// moved from the placement's centre (cm, degrees) and its layer; designs saved before the 3D jacket have neither
+const where = { at: z.object({ x: z.number().min(-20).max(20), y: z.number().min(-20).max(20), r: z.number().min(-180).max(180) }).optional(), z: z.number().int().min(0).max(99).optional() };
 const Placement = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('name'), name: z.object({ text: text(22), font, fill: hex, stroke: hex, appearance: look, scale }) }),
-  z.object({ mode: z.literal('letters'), letters: z.object({ text: text(3), font, treatment: look, appearance: look, fill: hex, border: hex, outer: hex, scale }) }),
-  z.object({ mode: z.literal('symbol'), symbol: z.object({ type: look, id: look, c1: hex, c2: hex, c3: hex, t1: z.string().max(14), t2: z.string().max(4) }) }),
-  z.object({ mode: z.literal('upload'), upload: z.object({ art: z.literal(true), bg: z.boolean(), scale }) }),
+  z.object({ mode: z.literal('name'), ...where, name: z.object({ text: text(22), font, fill: hex, stroke: hex, appearance: look, scale, outline: z.number().min(0).max(200).optional() }) }),
+  z.object({ mode: z.literal('letters'), ...where, letters: z.object({ text: text(3), font, treatment: look, appearance: look, fill: hex, border: hex, outer: hex, scale }) }),
+  z.object({ mode: z.literal('symbol'), ...where, symbol: z.object({ type: look, id: look, c1: hex, c2: hex, c3: hex, t1: z.string().max(14), t2: z.string().max(4), scale: scale.optional() }) }),
+  z.object({ mode: z.literal('upload'), ...where, upload: z.object({ art: z.literal(true), bg: z.boolean(), scale }) }),
 ]);
 
 export const DesignerItem = z.object({
@@ -46,13 +48,15 @@ export const DesignerItem = z.object({
   body: keys(MAT), sleeves: keys(MAT), sleeveStyle: z.enum(['Set-In', 'Raglan']),
   ...Object.fromEntries(Object.entries(PICK).map(([k, o]) => [k, keys(o)])),
   ...Object.fromEntries(Object.keys(ADD).map((k) => [k, z.boolean()])),
+  split: z.boolean().optional(), sleeveR: keys(MAT).optional(),
+  trim: z.object({ collar: z.enum(['knit', 'body', 'sleeves']), cuffs: z.enum(['knit', 'body', 'sleeves']), band: z.enum(['knit', 'body', 'sleeves']), pockets: z.enum(['sleeves', 'body']) }).optional(),
   c: z.record(z.string().max(20), hex),
   d: z.object(Object.fromEntries(Object.keys(PLACES).map((k) => [k, Placement.optional()]))),
   size: z.enum(['Custom', ...SIZES.map(([n]) => n)]),
   unit: z.enum(['in', 'cm']),
   custom: z.object({ chest: z.number().min(15).max(47), sleeve: z.number().min(19).max(37), across: z.number().min(13).max(33), half: z.number().min(4).max(11), back: z.number().min(19).max(41) }),
   note: z.string().max(600),
-}).refine((s) => (s.body === 'Melton Wool' ? WOOL_SLEEVES.includes(s.sleeves) : s.sleeves === s.body), 'Sleeves do not match the body')
+}).refine((s) => [s.sleeves, s.split ? s.sleeveR : s.sleeves].every((m) => (s.body === 'Melton Wool' ? WOOL_SLEEVES.includes(m) : m === s.body)), 'Sleeves do not match the body')
   .refine((s) => !(s.flap && s.body === 'Polyester Satin'), 'Flap is not available on satin');
 
 function sizePrice(s) {
@@ -62,8 +66,9 @@ function sizePrice(s) {
   const [, c, b, p] = SIZES[SIZES.length - 1];
   return p + Math.ceil(Math.max(chest - c, back - b));
 }
+const sleeve = (s, mat) => MAT[mat][s.sleeveStyle === 'Raglan' ? 2 : 1];
 export const designerPrice = (s) =>
-  BASE + MAT[s.body][0] + MAT[s.sleeves][s.sleeveStyle === 'Raglan' ? 2 : 1] +
+  BASE + MAT[s.body][0] + (sleeve(s, s.sleeves) + sleeve(s, s.split ? s.sleeveR : s.sleeves)) / 2 + // two different sleeves: half of each pair
   Object.keys(PICK).reduce((a, k) => a + PICK[k][s[k]], 0) +
   Object.keys(ADD).reduce((a, k) => a + (s[k] ? ADD[k] : 0), 0) +
   Object.keys(PLACES).reduce((a, k) => a + (s.d[k] ? PLACES[k] : 0), 0) + sizePrice(s);

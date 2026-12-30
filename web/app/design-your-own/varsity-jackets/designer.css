@@ -258,6 +258,40 @@
 #vd#vd #toast.show{transform:translate(-50%,0);opacity:1}
 #vd#vd #toast svg{width:18px;height:18px}
 
+/* 3D jacket (components/Jacket3D.jsx); .d3 is on once it has taken over from the drawing */
+#vd#vd .v3{position:absolute;inset:0;opacity:0;transition:opacity .5s}
+#vd#vd.d3 .v3{opacity:1}
+#vd#vd .v3>div:first-child{height:calc(100% - 42px)!important}
+#vd#vd .v3 canvas{display:block;cursor:grab;mask:linear-gradient(90deg,#0000,#000 5%,#000 95%,#0000),linear-gradient(#0000,#000 4%,#000 96%,#0000);mask-composite:intersect}
+#vd#vd .v3 canvas:active{cursor:grabbing}
+#vd#vd.d3 #modelInner,#vd#vd.d3 #shadow{display:none}
+#vd#vd.d3:not(.m) #modelWrap{left:806px;top:84px;width:606px;height:650px;margin-left:-303px}
+#vd#vd .v3:has(.v3load){opacity:1}
+#vd#vd .v3load{position:absolute;left:50%;bottom:14px;width:220px;margin-left:-110px;padding:10px 14px;border-radius:14px;background:rgba(38,36,40,.62);text-align:center;font-size:13px;overflow:hidden}
+#vd#vd .v3load i{position:absolute;left:0;bottom:0;height:3px;background:#fff;transition:width .3s}
+#vd#vd .v3bar{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);display:flex;gap:4px;padding:4px;border-radius:16px;background:rgba(38,36,40,.5)}
+#vd#vd .v3bar button{min-width:36px;height:34px;padding:0 11px;border-radius:12px;font-size:13px;white-space:nowrap}
+#vd#vd .v3bar button:hover{background:rgba(255,255,255,.16)}
+#vd#vd .v3bar button.on{background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 1px rgba(255,255,255,.8)}
+#vd#vd .rec{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--ink-3)}
+#vd#vd .rec .sws.wrap{margin-top:0;padding:0}
+#vd#vd .hexr{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--ink-2)}
+#vd#vd .hexr input[type=color]{width:44px;height:40px;padding:3px;border-radius:12px;border:1px solid var(--line);background:var(--glass-2);cursor:pointer;flex:none}
+#vd#vd .hexr .inp{width:104px;height:40px;margin:0;text-transform:uppercase}
+#vd#vd .rbody .rec,#vd#vd .rbody .hexr{margin-top:0;padding:0 14px 12px}
+#vd#vd .flw{margin:0 14px 14px}
+#vd#vd .syms.lib{max-height:240px;overflow-y:auto;scrollbar-width:thin}
+#vd#vd .syms.lib:empty{display:none}
+#vd#vd .syms.lib .note{grid-column:1/-1}
+#vd#vd .sym.ltr{font:400 32px 'Alfa Slab One',serif}
+#vd#vd .lay{display:flex;flex-direction:column;gap:6px;margin-top:10px;flex:none}
+#vd#vd .ly{display:flex;gap:4px;border-radius:12px;background:var(--glass-2);border:1px solid var(--line)}
+#vd#vd .ly.on{box-shadow:var(--glow)}
+#vd#vd .ly button{min-width:40px;height:42px;font-size:15px}
+#vd#vd .ly button:first-child{flex:1;min-width:0;text-align:left;padding:0 14px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vd#vd .ly button:disabled{opacity:.3;cursor:default}
+#vd#vd .ly i{font-style:normal;color:var(--ink-3);margin-left:8px;font-size:12px}
+
 /* phone and tablet layout: lib/designer.js sets .m below 960px */
 #vd#vd.m #stage{position:relative;left:auto;width:auto;max-width:720px;height:auto;margin:0 auto;padding:8px;transform:none;display:grid;gap:8px;grid-template:"prof prof" auto "model model" auto "tabs tabs" auto "side side" auto "panel panel" auto "rand save" auto "real real" auto "filt filt" auto/minmax(0,1fr) minmax(0,1fr)}
 #vd#vd.m #profile,#vd#vd.m #tabs,#vd#vd.m #side,#vd#vd.m #rand,#vd#vd.m #panel,#vd#vd.m #save,#vd#vd.m #real,#vd#vd.m #filt,#vd#vd.m #modelWrap,#vd#vd.m #icons,#vd#vd.m #ctrl{position:relative;left:auto;right:auto;top:auto;width:auto;min-width:0}
@@ -307,3 +341,9 @@
 #vd#vd.m .ls .x{width:30px;height:30px;line-height:30px;font-size:16px;opacity:1}
 #vd#vd.m #toast{left:50%;top:80px;width:max-content;max-width:calc(100% - 16px);white-space:normal}
 #vd#vd.m #ddList{background:rgba(38,36,40,.94)}
+
+#vd#vd.m.d3 #modelWrap{justify-self:stretch;width:auto;margin-right:50px;aspect-ratio:auto;height:clamp(330px,46svh,560px)}
+#vd#vd.m .v3bar{gap:2px;padding:3px;max-width:100%}
+#vd#vd.m .v3bar button{min-width:44px;height:44px;padding:0 8px;font-size:12px}
+#vd#vd.m .v3bar button[aria-label^=Zoom]{display:none}
+#vd#vd.m .hexr .inp{height:44px}
