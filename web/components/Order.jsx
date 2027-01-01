@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { go, store, useStore } from '../lib/store';
 import { BRAND } from '../lib/jacket';
-import { active, jacketSVG, merge, orderItem, spec } from '../lib/designer-model';
+import { active, jacketSVG, merge, orderBody, spec } from '../lib/designer-model';
 import { postOrder } from '../lib/api';
 import { prefillCustomer, watchSession } from '../lib/account';
 
@@ -100,7 +100,7 @@ export default function Order() {
             city: f.city.trim(),
             address: f.address.trim(),
           },
-          designs: Array(qty).fill(sent.map((it) => orderItem(merge(it.s)))).flat(),
+          ...orderBody(Array(qty).fill(sent.map((it) => merge(it.s))).flat()),
           payment: f.pay,
           notes: f.notes,
           ack: f.ack,
@@ -182,7 +182,7 @@ export default function Order() {
             </>
           ) : (
             <>
-              <img src="/images/varsity-sketch.jpg" width="1000" height="1000" alt="" />
+              <img loading="lazy" src="/images/varsity-sketch.jpg" width="1000" height="1000" alt="" />
               <p>Your cart is empty. Pick a size in the designer’s Size tab, then add your jacket to the cart.</p>
               <button type="button" className="btn" onClick={() => go('vd')}>Go to the designer</button>
             </>
@@ -233,7 +233,7 @@ export default function Order() {
       <dialog ref={done} className="lab-done" aria-labelledby="done-heading" onClose={() => setRes(null)}>
         <h2 id="done-heading">Order received</h2>
         <p>Your order number is <strong>{res?.id}</strong>. Total ${res?.total}.</p>
-        {res?.art && <p>Please send us your artwork file on WhatsApp with this order number.</p>}
+        {res?.art && <p>Your artwork came through with the order. If you have the original file, send it on WhatsApp too: it gives the sharpest stitching.</p>}
         <a className="btn acc" href={res?.wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
         <button type="button" className="btn" onClick={() => done.current.close()}>Close</button>
       </dialog>

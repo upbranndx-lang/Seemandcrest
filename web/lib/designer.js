@@ -1,15 +1,13 @@
 // Varsity designer engine. Drives the markup in components/VarsityDesigner.jsx.
-import { cname, HEX, SPOT, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price as priceOf, describe, VB, jacketSVG, swatchSVG, symURL } from './designer-model';
+import { cname, HEX, lum, shade, SPOT, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price as priceOf, describe, VB, jacketSVG, symURL } from './designer-model';
 import { store, go } from './store';
-import { bridge, use3D } from './jacket3d/store';
+import { bridge, lowTier, texturePath, use3D } from './jacket3d/store';
 import { SEED } from './seed';
+import { LOOKS, lookDesign, teamColors } from './looks';
 import { COL } from './jacket';
 
 export function initDesigner(root) {
 const ac = new AbortController(), { signal } = ac;
-const CDN = 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/';
-const H = (file, w) => 'https://images.higgs.ai/?default=1&output=webp&url=' + encodeURIComponent(CDN + file) + '&w=' + w + '&q=85';
-const BG = 'hf_20261112_034551_6394b127-5366-40a8-9c82-3c416f1161f1.png';
 const STORE = 'sc-varsity-designer-v1';
 
 const $ = (s) => root.querySelector(s);
@@ -17,8 +15,7 @@ const $$ = (s) => [...root.querySelectorAll(s)];
 let S = DEF();
 let HIST = [], hi = 0;
 let camView = 'front', zoomed = false;
-let tab = 'MATERIALS', sideItem = 'Collar', matCat = 'all', accOpen = null, colOpen = 'body', selPlace = 'left_chest';
-let thumbStart = 0;
+let tab = 'MATERIALS', sideItem = 'Collar', matCat = 'all', accOpen = 'mat', colOpen = 'body', selPlace = 'left_chest';
 let LIB = [], FAVS = [], CART = [];
 
 const price = (s = S) => priceOf(s);
@@ -32,13 +29,16 @@ const I = {
   more: ic('M5 12h.01 M12 12h.01 M19 12h.01', 22, 3),
   pencil: ic('M4 20h4L19 9l-4-4L4 16v4z M14 6l4 4', 18),
   shuffle: ic('M3 7h4l10 10h4 M18 14l3 3-3 3 M3 17h4l2.5-2.5 M14.5 9.5L17 7h4 M18 4l3 3-3 3', 18),
-  tag: ic('M3 12V4h8l10 10-8 8z M7.5 7.5h.01', 18),
   collar: ic('M7 4l5 4 5-4 M7 4L4 9l4 2.5 M17 4l3 5-4 2.5 M12 8v12'),
   pocket: ic('M5 5h14v9a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5z M5 9.5h14'),
   knit: ic('M3 8c3-3 6 3 9 0s6-3 9 0 M3 13c3-3 6 3 9 0s6-3 9 0 M3 18c3-3 6 3 9 0s6-3 9 0'),
   cuff: ic('M8 3L6 15h12L16 3 M6 15v5h12v-5 M6 17.5h12'),
   zip: ic('M12 3v18 M10 6h4 M10 9h4 M10 12h4 M10 15h4 M9 18h6'),
   lining: ic('M6 4h12v16H6z M6 4l12 16 M18 4L6 20'),
+  shirt: ic('M8 4l-5 3 2 5 2-1v9h10v-9l2 1 2-5-5-3a4 4 0 0 1-8 0z', 24),
+  drop: ic('M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.5-1.6.6-2.8 2.2-2.8H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10z M7.500 11h.01 M11 7.500h.01 M16 8.500h.01', 24),
+  patch: ic('M12 3l7 2.500v5.500c0 4.500-3 8-7 10-4-2-7-5.500-7-10V5.500z M12 8l1.200 2.500 2.800.3-2 2 .5 2.700-2.500-1.300-2.500 1.300.5-2.700-2-2 2.800-.3z', 24),
+  ruler: ic('M3 8h18v8H3z M7 8v3 M11 8v4 M15 8v3 M19 8v4', 24),
   shoulder: ic('M3 15l6-9h6l6 9 M8.5 7.5L11 12 M15.5 7.5L13 12'),
   sleeve: ic('M10 3L4 7l2 14h4l1-12 M5.4 15h4.6 M14 4h6 M14 8h6'),
   grid: ic('M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', 24),
@@ -58,29 +58,22 @@ const I = {
 
 /* ---------- dom + stage ---------- */
 const stage = $('#stage'), modelWrap = $('#modelWrap'), figs = $('#figs'), scan = $('#scan'), hot = $('#hotspots');
-const bgEl = $('#bg'), gradeEl = $('#grade'), tintEl = $('#tint'), nameEl = $('#pName');
+const gradeEl = $('#grade'), tintEl = $('#tint'), nameEl = $('#pName');
 const V = { mat: $('#v-mat'), style: $('#v-style'), colors: $('#v-colors'), designs: $('#v-designs'), size: $('#v-size') };
-// from 960px up the 1600x900 stage is scaled to fit; below that .m switches to the phone layout in designer.css
+// below 960px .m switches to the phone layout in designer.css: jacket on top, options in a sheet at the bottom
 let phone = false;
 function fit() {
   const nav = document.querySelector('.site-nav')?.offsetHeight || 0; // sticky, so the whole designer fits below it
-  const w = root.clientWidth, s = Math.max(0.6, Math.min(w / 1600, (innerHeight - nav) / 900));
-  phone = w < 960;
+  phone = root.clientWidth < 960;
   root.classList.toggle('m', phone);
   root.style.scrollMarginTop = nav + 'px';
-  root.style.height = phone ? '' : 900 * s + 'px';
-  root.style.setProperty('--s', s);
-  root.style.setProperty('--off', Math.max(0, (w - 1600 * s) / 2) + 'px');
+  root.style.setProperty('--nav', nav + 'px');
 }
 fit();
-addEventListener('resize', () => { fit(); posInd(); }, { signal });
-addEventListener('pointermove', (e) => {
-  const x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5, r = root.style;
-  r.setProperty('--bx', (-x * 22) + 'px');
-  r.setProperty('--by', (-y * 12) + 'px');
-  r.setProperty('--mx', (x * 10) + 'px');
-}, { signal });
-bgEl.style.backgroundImage = `url("${H(BG, 2400)}")`;
+addEventListener('resize', fit, { signal });
+// the page's floating WhatsApp button would cover the cart button while the studio fills the screen
+const seen = new IntersectionObserver(([e]) => document.body.classList.toggle('in-studio', e.intersectionRatio > 0.5), { threshold: [0, 0.5, 1] });
+seen.observe(root);
 
 const toastEl = $('#toast');
 $('#toastIc').innerHTML = I.check;
@@ -98,8 +91,8 @@ function setRange(el, v) { el.value = v; setP(el); }
 document.addEventListener('input', (e) => { if (e.target.type === 'range') setP(e.target); }, { signal });
 const initRanges = (root) => root.querySelectorAll('input[type=range]').forEach(setP);
 
-$('#icons').innerHTML = [['cart', I.cart, 'Cart'], ['heart', I.heart, 'Favourite this design'], ['bag', I.bag, 'Library'], ['more', I.more, 'More']]
-  .map(([id, svg, l]) => `<button class="ib glass" id="b-${id}" aria-label="${l}" title="${l}">${svg}${id !== 'more' ? `<span class="badge" id="n-${id}">0</span>` : ''}</button>`).join('');
+$('#icons').innerHTML = [['bag', I.grid, 'Ready designs and saved designs'], ['heart', I.heart, 'Favourite this design'], ['cart', I.cart, 'Cart'], ['more', I.more, 'More']]
+  .map(([id, svg, l]) => `<button class="ib" id="b-${id}" aria-label="${l}" title="${l}">${svg}${id !== 'more' ? `<span class="badge" id="n-${id}">0</span>` : ''}</button>`).join('');
 function setBadge(id, n, bump = true) {
   const b = $('#n-' + id);
   b.textContent = n;
@@ -149,13 +142,12 @@ hot.addEventListener('click', (e) => {
   setTab('DESIGNS');
 });
 
-/* minis: avatar, filter thumbs, library */
+/* the small drawing beside the name */
 let miniT;
 function updMinis() {
   clearTimeout(miniT);
   miniT = setTimeout(() => {
     $('#ava').style.backgroundImage = `url("${svgURL(jacketSVG(S, 'front'))}")`;
-    renderThumbs();
   }, 140);
 }
 function refreshMeta() {
@@ -163,21 +155,19 @@ function refreshMeta() {
   $('#pMat').textContent = S.body === S.sleeves ? SHORT[S.body] : `${SHORT[S.body]} · ${SHORT[S.sleeves]}`;
   $('#pSize').textContent = S.size ? (S.size === 'Custom' ? 'Custom fit' : 'Size ' + S.size) : 'No size yet';
   $('#pPrice').textContent = money(pr.total);
-  $('#pTip').textContent = `Materials ${money(pr.sum('mat'))} · Style ${money(pr.sum('style'))} · Designs ${money(pr.sum('des'))} · Size ${money(pr.sum('size'))}`;
+  $('#addCart').textContent = S.size ? 'Add to cart' : 'Choose size';
   if (nameEl.textContent !== S.name && !nameEl.isContentEditable) nameEl.textContent = S.name;
   $('#b-heart').classList.toggle('fav', FAVS.includes(dKey()));
-  const acc = $('#acc');
-  if (acc) acc.innerHTML = accHTML();
-  const cb = $('#addCart');
-  if (cb) cb.textContent = `Add to cart · ${money(pr.total)}`;
-  const tt = $('#sizeTot');
-  if (tt) tt.textContent = money(pr.total);
+  if (!accEl.hidden) accEl.innerHTML = accHTML();
 }
 
 /* ---------- history + change pipeline ---------- */
 const undoBtn = $('#undo'), redoBtn = $('#redo');
 undoBtn.innerHTML = I.undo + 'Undo';
 redoBtn.innerHTML = I.redo + 'Redo';
+const accEl = $('#acc'), sumBtn = $('#sum');
+$('#sumIc').innerHTML = I.chev;
+sumBtn.onclick = () => { accEl.hidden = !accEl.hidden; sumBtn.setAttribute('aria-expanded', !accEl.hidden); refreshMeta(); };
 $('#reset').innerHTML = I.reset + 'Reset';
 function updUndo() { undoBtn.disabled = hi <= 0; redoBtn.disabled = hi >= HIST.length - 1; }
 function commit() {
@@ -260,9 +250,9 @@ function load() {
 /* ---------- tabs + side ---------- */
 const TABS = ['MATERIALS', 'STYLE', 'COLORS', 'DESIGNS', 'SIZE'];
 const TABVIEW = { MATERIALS: 'mat', STYLE: 'style', COLORS: 'colors', DESIGNS: 'designs', SIZE: 'size' };
-$('#tabs').insertAdjacentHTML('beforeend', TABS.map((t) => `<button data-t="${t}">${t}</button>`).join(''));
-$$('#tabs button').forEach((b) => { b.onclick = () => setTab(b.dataset.t); });
-function moveTabInd() { const b = $(`#tabs button[data-t="${tab}"]`), ind = $('#tabInd'); ind.style.left = b.offsetLeft + 'px'; ind.style.width = b.offsetWidth + 'px'; }
+const TABICON = { MATERIALS: I.wool, STYLE: I.shirt, COLORS: I.drop, DESIGNS: I.patch, SIZE: I.ruler };
+$('#tabs').innerHTML = TABS.map((t) => `<button type="button" data-t="${t}">${TABICON[t]}<span>${t[0] + t.slice(1).toLowerCase()}</span></button>`).join('');
+$$('#tabs button').forEach((b) => { b.onclick = () => { if (phone && b.dataset.t === tab && !root.classList.contains('sheet-min')) setSheet('min'); else { if (root.classList.contains('sheet-min')) setSheet('half'); setTab(b.dataset.t); } }; });
 function renderView() {
   const v = TABVIEW[tab], el = V[v], st = el.scrollTop;
   ({ mat: renderMat, style: renderStyle, colors: renderColors, designs: renderDesigns, size: renderSize })[v]();
@@ -272,8 +262,8 @@ function renderView() {
 function setTab(t) {
   const changed = t !== tab;
   tab = t;
-  $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
-  moveTabInd();
+  root.dataset.tab = t;
+  $$('#tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); });
   if (changed) V[TABVIEW[t]].scrollTop = 0;
   renderView();
   $$('.view').forEach((el) => el.classList.toggle('on', el.id === 'v-' + TABVIEW[t]));
@@ -291,19 +281,20 @@ const STYLE = {
   Shoulders: { icon: I.shoulder, view: 'front', groups: [{ k: 'inserts', label: 'Shoulder inserts', opts: Object.keys(PR.inserts), price: (o) => PR.inserts[o] }, { k: 'shoulderPiping', label: 'Add shoulder piping', bool: 1, price: () => PR.shoulderPiping }] },
   Sleeves: { icon: I.sleeve, view: 'front', groups: [{ k: 'sleeveStyle', label: 'Sleeves style', opts: ['Set-In', 'Raglan'], price: (o) => sleeveCost(S, S.sleeves, o) - sleeveCost(S, S.sleeves, 'Set-In') }, { k: 'sleeveStripe', label: 'Add sleeves stripe', bool: 1, price: () => PR.sleeveStripe }] },
 };
+// which part of the drawing shows each choice
+const CROP = { collar: [165, 40, 170, 119], pockets: [150, 330, 200, 140], knit: [140, 420, 220, 90], cuff: [70, 380, 120, 84], closure: [180, 120, 140, 98], lining: VB, inserts: [110, 70, 280, 130], sleeveStyle: [60, 70, 380, 200] };
 const BOOLS = new Set(['split', 'flap', 'zipout', 'chestPocket', 'pocketPiping', 'shoulderPiping', 'sleeveStripe']);
-$('#side').insertAdjacentHTML('beforeend', Object.entries(STYLE).map(([n, d]) => `<button class="sb" data-s="${n}">${d.icon}${n}</button>`).join(''));
+$('#side').innerHTML = '<small>Jacket parts</small>' + Object.entries(STYLE).map(([n, d]) => `<button type="button" class="sb" data-s="${n}">${d.icon}${n}</button>`).join('');
 $$('#side .sb').forEach((b) => {
   b.onclick = () => {
     setSide(b.dataset.s);
     if (tab !== 'STYLE') setTab('STYLE');
   };
 });
-function moveSideInd() { const b = $(`#side .sb[data-s="${sideItem}"]`); $('#sideInd').style.top = b.offsetTop + 'px'; }
 function setSide(n) {
   sideItem = n;
   $$('#side .sb').forEach((b) => b.classList.toggle('on', b.dataset.s === n));
-  moveSideInd();
+  if (phone) $(`#side .sb[data-s="${n}"]`).scrollIntoView({ block: 'nearest', inline: 'center' });
   if (tab === 'STYLE') { V.style.scrollTop = 0; renderView(); }
   const want = STYLE[n].view;
   if (want && camView !== want) setView(want);
@@ -338,21 +329,46 @@ const off3D = use3D.subscribe((o) => {
   root.classList.toggle('d3', was3D);
   if (was3D) { figs.innerHTML = ''; hot.innerHTML = ''; modelWrap.className = 'full'; } else { if (!views().includes(camView)) camView = 'front'; showJacket(false); }
 });
-function posInd() { moveTabInd(); moveSideInd(); }
+/* ---------- phone: the options sheet ---------- */
+function setSheet(to) { for (const k of ['min', 'half', 'full']) root.classList.toggle('sheet-' + k, k === to); }
+setSheet('half');
+const grab = $('#grab');
+grab.addEventListener('pointerdown', (e) => {
+  const panel = $('#panel'), y0 = e.clientY, h0 = panel.offsetHeight, t0 = e.timeStamp;
+  let y = y0;
+  grab.setPointerCapture(e.pointerId);
+  panel.style.transition = 'none';
+  const move = (ev) => { y = ev.clientY; panel.style.height = Math.max(70, h0 + y0 - y) + 'px'; };
+  const stop = (ev) => {
+    grab.removeEventListener('pointermove', move);
+    const now = root.classList.contains('sheet-full') ? 2 : root.classList.contains('sheet-min') ? 0 : 1, by = y0 - y, flick = Math.abs(by) / Math.max(1, ev.timeStamp - t0) > 0.4;
+    const step = Math.abs(by) < 6 ? (now === 2 ? -1 : 1) : Math.abs(by) > 60 || flick ? Math.sign(by) : 0; // a tap opens it one step further
+    panel.style.transition = panel.style.height = '';
+    setSheet(['min', 'half', 'full'][lim(now + step - 1, 1) + 1]);
+  };
+  grab.addEventListener('pointermove', move);
+  grab.addEventListener('pointerup', stop, { once: true });
+  grab.addEventListener('pointercancel', stop, { once: true });
+});
+grab.onclick = (e) => { if (!e.detail) setSheet(root.classList.contains('sheet-half') ? 'full' : 'half'); }; // keyboard
 
 /* ---------- views ---------- */
 const opt = (k, v, label, on, pr, extra = '') => `<button class="opt${on ? ' on' : ''}" data-k="${k}" data-v="${esc(v)}"${extra}>${label}${pr ? `<i>+${money(pr)}</i>` : ''}</button>`;
 const MCATS = [['all', 'All', I.grid], ['wool', 'Wool', I.wool], ['leather', 'Leather', I.leather], ['cotton', 'Cotton', I.cotton], ['synthetic', 'Synthetic', I.synth]];
+// a square of the real cloth (3d/make-swatches.mjs) dyed in the jacket's colour
+const SWATCH = { 'Melton Wool': 'melton', 'Cowhide Leather': 'cowhide', 'Sheep Leather': 'sheepskin', 'Faux Leather': 'faux', 'Cotton Fleece': 'fleece', 'Polyester Satin': 'satin', 'Cotton Twill': 'twill', Softshell: 'softshell', Nylon: 'nylon' };
+const dyed = (c) => (lum(c) < 0.25 ? shade(c, 42) : c); // the weave would be lost in a very dark square
+const matCard = (attr, m, color, on, cost) => `<button type="button" class="card${on ? ' on' : ''}" data-${attr}="${m}" title="${m}" aria-pressed="${on}"><span class="im" style="background-color:${dyed(nearest(color, MAT[m].colors))};background-image:url(/3d/tex/swatch-${SWATCH[m]}.webp)"></span><span class="nm">${SHORT[m]}<i>${cost}</i></span></button>`;
 function renderMat() {
   const list = Object.keys(MAT).filter((m) => matCat === 'all' || MAT[m].cat === matCat);
-  let h = `<h3>Body material<small>${list.length} of 9 · body price</small></h3>`;
+  let h = `<h3>Body material<small>body price</small></h3>`;
   h += `<div class="cats">${MCATS.map(([id, n, svg]) => `<button class="cat${id === matCat ? ' on' : ''}" data-mc="${id}"><span class="t">${svg}</span>${n}</button>`).join('')}</div>`;
-  h += `<div class="grid">${list.map((m) => `<button class="card${S.body === m ? ' on' : ''}" data-mat="${m}" title="${m}"><span class="im" style="background-image:url('${svgURL(swatchSVG(m, nearest(S.c.body, MAT[m].colors)))}')"></span><span class="nm">${SHORT[m]}<i>${money(MAT[m].body)}</i></span></button>`).join('')}</div>`;
+  h += `<div class="grid">${list.map((m) => matCard('mat', m, S.c.body, S.body === m, money(MAT[m].body))).join('')}</div>`;
   const sl = SLEEVES_FOR(S.body);
   h += `<div class="lbl">Left and right sleeve</div><div class="opts">${opt('split', '0', 'Same', !S.split)}${opt('split', '1', 'Different', S.split)}</div>`;
   h += `<div class="lbl">${S.split ? 'Left sleeve' : 'Sleeves'} material<b>${sl.length > 1 ? 'Melton Wool bodies can mix' : 'Matches the body'}</b></div>`;
-  h += `<div class="opts">${sl.map((m) => opt('sleeves', m, m, S.sleeves === m).replace('</button>', `<i>${money(sleeveCost(S, m, S.sleeveStyle, m) / (S.split ? 2 : 1))}</i></button>`)).join('')}</div>`;
-  if (S.split) h += `<div class="lbl">Right sleeve material</div><div class="opts">${sl.map((m) => opt('sleeveR', m, m, S.sleeveR === m).replace('</button>', `<i>${money(sleeveCost(S, m, S.sleeveStyle, m) / 2)}</i></button>`)).join('')}</div>`;
+  h += `<div class="grid four">${sl.map((m) => matCard('k="sleeves" data-v', m, S.c.sleeves, S.sleeves === m, money(sleeveCost(S, m, S.sleeveStyle, m) / (S.split ? 2 : 1)))).join('')}</div>`;
+  if (S.split) h += `<div class="lbl">Right sleeve material</div><div class="grid four">${sl.map((m) => matCard('k="sleeveR" data-v', m, S.c.sleeveR, S.sleeveR === m, money(sleeveCost(S, m, S.sleeveStyle, m) / 2))).join('')}</div>`;
   h += `<div class="lbl">Sleeves style</div><div class="opts">${['Set-In', 'Raglan'].map((o) => opt('sleeveStyle', o, o, S.sleeveStyle === o).replace('</button>', `<i>${money(sleeveCost(S, S.sleeves, o))}</i></button>`)).join('')}</div>`;
   const trims = [['cuffs', 'Cuffs'], ['band', 'Waistband'], ['pockets', 'Pockets']];
   if (KNIT_COLLAR.test(S.collar)) trims.unshift(['collar', 'Collar']);
@@ -360,7 +376,6 @@ function renderMat() {
     const L = k === 'pockets' ? ['sleeves', 'body'] : ['knit', 'body', 'sleeves'], seen = new Set();
     h += `<div class="lbl">${l} material</div><div class="opts">${L.map((v) => { const n = v === 'knit' ? 'Ribbed Knit' : S[v]; if (seen.has(n)) return ''; seen.add(n); return `<button class="opt${trimMaterial(S, k) === n || (k === 'pockets' && (S.trim.pockets === 'body' ? S.body : S.sleeves) === n) ? ' on' : ''}" data-trim="${k}" data-v="${v}">${n}</button>`; }).join('')}</div>`;
   }
-  h += `<div class="acc" id="acc">${accHTML()}</div>`;
   V.mat.innerHTML = h;
 }
 function accHTML() {
@@ -370,11 +385,11 @@ function accHTML() {
     const it = pr.items.filter((i) => i.g === g);
     const body = it.length ? it.map((i) => `<div class="it"><span class="pc">${esc(i.label)}</span><span class="pr">${i.amt ? money(i.amt) : 'Included'}</span></div>`).join('') : `<div class="empty">${g === 'des' ? 'No designs yet — add one in Designs' : 'Pick a size in the Size tab'}</div>`;
     return `<div class="row${accOpen === g ? ' open' : ''}" data-row="${g}"><button class="rh"><span>${t}<span class="cnt">· ${money(pr.sum(g))}</span></span>${I.chev}</button><div class="rbody"><div>${body}</div></div></div>`;
-  }).join('') + `<div class="tot"><span>Total</span><b>${money(pr.total)}</b></div>`;
+  }).join('');
 }
 function renderStyle() {
   const d = STYLE[sideItem];
-  let h = `<h3>${sideItem}<small>changes re-render the jacket</small></h3>`;
+  let h = `<h3>${sideItem}</h3>`;
   if (d.note) h += `<p class="note" style="margin-top:-6px">${d.note}</p>`;
   for (const g of d.groups) {
     const off = g.off && g.off(S);
@@ -382,19 +397,18 @@ function renderStyle() {
       h += `<div class="lbl">${g.label}${g.price() ? `<b>+${money(g.price())}</b>` : ''}</div>`;
       h += off ? `<p class="note">${off}</p>` : `<div class="opts">${opt(g.k, '0', 'No', !S[g.k])}${opt(g.k, '1', 'Yes', S[g.k])}</div>`;
     } else {
-      h += `<div class="lbl">${g.label}</div><div class="opts">${g.opts.map((o) => opt(g.k, o, o, S[g.k] === o, g.price(o))).join('')}</div>`;
+      const box = CROP[g.k];
+      h += `<div class="lbl">${g.label}</div><div class="grid two">${g.opts.map((o) => `<button type="button" class="card draw${S[g.k] === o ? ' on' : ''}" data-k="${g.k}" data-v="${esc(o)}" aria-pressed="${S[g.k] === o}"><span class="im" style="background-image:url('${svgURL(jacketSVG({ ...S, [g.k]: o }, g.k === 'lining' ? 'inside' : 'front', box))}')"></span><span class="nm">${o.replace(/ (Collar|Pockets|Knit)$/, '')}<i>${g.price(o) ? '+' + money(g.price(o)) : ''}</i></span></button>`).join('')}</div>`;
     }
   }
-  const pr = price();
-  h += `<div class="tot" style="margin-top:auto"><span>Jacket total</span><b>${money(pr.total)}</b></div>`;
   V.style.innerHTML = h;
 }
 function renderColors() {
   const fields = FIELDS.filter((f) => !f[3] || f[3](S));
   if (!fields.some((f) => f[0] === colOpen)) colOpen = fields[0][0];
-  let h = `<h3>Colors<small>${fields.length} parts · per-material palettes</small></h3>`;
-  h += `<div class="lbl" style="margin-top:0">Team presets</div><div class="opts">${PRESETS.map(([n, P], i) => `<button class="opt" data-preset="${i}"><span class="dot" style="background:${P.body};box-shadow:none;border:1px solid #fff"></span><span class="dot" style="background:${P.sleeves};box-shadow:none;border:1px solid #fff;margin-left:-4px"></span>${n}</button>`).join('')}</div>`;
-  h += `<div class="acc" style="margin-top:14px;padding-top:0">${fields.map(([k, label, list]) => {
+  let h = `<h3>Colors<small>${fields.length} parts</small></h3>`;
+  h += `<div class="lbl" style="margin-top:0">Team colours<button type="button" class="lk" data-shuf="1">${I.shuffle}Shuffle</button></div><div class="teams">${PRESETS.map(([n, P], i) => `<button type="button" class="team" data-preset="${i}"><i style="background:linear-gradient(115deg,${P.body} 50%,${P.sleeves} 50%)"></i>${n}</button>`).join('')}</div>`;
+  h += `<div class="acc">${fields.map(([k, label, list]) => {
     const L = list(S), part = Object.keys(TRIM_KEY).find((x) => TRIM_KEY[x] === k), cur = part ? trimColor(S, part) : S.c[k];
     return `<div class="row${colOpen === k ? ' open' : ''}" data-crow="${k}"><button class="rh"><span><span class="cdot" style="background:${cur}"></span>${k === 'sleeves' && S.split ? 'Left Sleeve' : label}</span><span class="cname">${part && !S.c[k] ? 'As knit base · ' : ''}${cname(cur)}</span>${I.chev}</button><div class="rbody"><div>${palette('ck', k, cur, L)}${part && S.c[k] ? `<button class="ob sm ghost flw" data-follow="${k}">Match the knit base</button>` : ''}</div></div></div>`;
   }).join('')}</div>`;
@@ -407,11 +421,6 @@ function palette(attr, path, cur, list) {
   return `<div class="sws wrap">${list.map(sw).join('')}</div>`
     + (RECENT.length ? `<div class="rec"><span>Recent</span><div class="sws wrap">${RECENT.map(sw).join('')}</div></div>` : '')
     + `<div class="hexr"><input type="color" value="${cur}" data-pick="${attr}" data-path="${path}" aria-label="Pick any colour"><input class="inp" value="${cur.toUpperCase()}" maxlength="7" spellcheck="false" data-pick="${attr}" data-path="${path}" aria-label="HEX colour"><span>${cname(cur)}</span></div>`;
-}
-// a preset recolours every part, also the ones that had their own colour
-function teamColors(s, P) {
-  Object.assign(s.c, P, { bandBase: P.body, hoodOut: P.body, collarOut: P.sleeves, inserts: P.sleeves, stripe: P.knitLines, sleeveR: P.sleeves });
-  for (const k of Object.values(TRIM_KEY)) delete s.c[k];
 }
 let RECENT = [];
 try { RECENT = JSON.parse(localStorage.getItem('sc-recent-colors') || '[]').filter((c) => HEX.test(c)).slice(0, 8); } catch (e) { /* private mode */ }
@@ -428,8 +437,8 @@ function renderDesigns() {
   const P = PLACES[selPlace], pl = S.d[selPlace], n = Object.keys(PLACES).filter((k) => active(S.d[k])).length;
   let h = `<h3>Designs<small>${n} of 10 placements used</small></h3>`;
   const chip = (k) => `<button class="opt${k === selPlace ? ' on' : ''}" data-pl="${k}">${active(S.d[k]) ? '<span class="dot"></span>' : ''}${PLACES[k].n}<i>${money(PLACES[k].p)}</i></button>`;
-  h += `<div class="lbl" style="margin-top:0">Front &amp; sleeves</div><div class="opts">${Object.keys(PLACES).filter((k) => PLACES[k].v === 'front').map(chip).join('')}</div>`;
-  h += `<div class="lbl">Back</div><div class="opts">${Object.keys(PLACES).filter((k) => PLACES[k].v === 'back').map(chip).join('')}</div>`;
+  h += `<div class="lbl" style="margin-top:0">Front &amp; sleeves</div><div class="opts plc">${Object.keys(PLACES).filter((k) => PLACES[k].v === 'front').map(chip).join('')}</div>`;
+  h += `<div class="lbl">Back</div><div class="opts plc">${Object.keys(PLACES).filter((k) => PLACES[k].v === 'back').map(chip).join('')}</div>`;
   h += `<div class="hdr"><div class="lbl">${P.n} · ${active(pl) ? 'adds ' + money(P.p) : 'not used'}</div>${pl.mode ? '<button class="ob sm ghost" data-rm="1">Remove</button>' : ''}</div>`;
   h += `<div class="opts">${P.modes.map((m) => `<button class="opt${pl.mode === m ? ' on' : ''}" data-mode="${m}">${MODES[m]}</button>`).join('')}</div>`;
   h += libraryHTML(P);
@@ -513,7 +522,7 @@ function libraryHTML(P) {
   return `<div class="lbl">Patch library<b>${PATCHES.length} patches</b></div><input class="inp" type="search" id="patchQ" placeholder="Search: star, wing, flag, 7…" value="${esc(patchQ)}" aria-label="Search patches"><div class="opts">${cats.map((c) => `<button class="opt${c === patchCat ? ' on' : ''}" data-pcat="${c}">${c}</button>`).join('')}</div><div class="syms lib" id="patchGrid">${patchGrid(P)}</div>`;
 }
 function renderSize() {
-  const u = S.unit, pr = price();
+  const u = S.unit;
   let h = `<h3>Size<small>unisex · made to order</small></h3>`;
   h += `<div class="opts" style="margin-top:0">${SIZES.map((z) => opt('size', z.n, z.n, S.size === z.n, z.p)).join('')}${opt('size', 'Custom', 'Custom measurements', S.size === 'Custom')}</div>`;
   h += `<div class="lbl">Units</div><div class="opts">${opt('unit', 'in', 'Inches', u === 'in')}${opt('unit', 'cm', 'Centimetres', u === 'cm')}</div>`;
@@ -528,8 +537,6 @@ function renderSize() {
     h += `<div class="mt">${MEAS.map(([, l], i) => `<div class="dr"><span>${l}</span><b>${vals[i]} ${u}</b></div>`).join('')}</div>`;
   } else h += '<p class="note">Pick a size to see its garment measurements. Not sure? Lay your favourite jacket flat and compare, or use custom measurements.</p>';
   h += `<div class="lbl">Special instructions</div><textarea class="inp" id="noteIn" maxlength="600" placeholder="Anything we should know: team name spelling, deadline, patch placement…">${esc(S.note)}</textarea>`;
-  h += `<div class="tot"><span>Total · ${S.size ? (S.size === 'Custom' ? 'custom fit' : 'size ' + S.size) : 'no size yet'}</span><b id="sizeTot">${money(pr.total)}</b></div>`;
-  h += `<button class="ob" id="addCart">Add to cart · ${money(pr.total)}</button>`;
   h += '<p class="note">Production takes 10–12 days. We email a proof of your jacket and confirm before anything is cut. <a href="/size-guide">Size guide</a></p>';
   V.size.innerHTML = h;
 }
@@ -554,6 +561,7 @@ $('#panel').addEventListener('click', (e) => {
   }
   if (ds.hex) used(ds.hex);
   if (ds.ck) { change((s) => { s.c[ds.ck] = ds.hex; }); return; }
+  if (ds.shuf) { shuffleTeam(); return; }
   if (ds.preset) {
     const [n, P] = PRESETS[+ds.preset];
     change((s) => { teamColors(s, P); }, { quiet: true });
@@ -562,7 +570,6 @@ $('#panel').addEventListener('click', (e) => {
   }
   if (t.classList.contains('rh')) {
     const row = t.parentElement;
-    if (row.dataset.row) { accOpen = accOpen === row.dataset.row ? null : row.dataset.row; $$('#acc .row').forEach((r) => r.classList.toggle('open', r.dataset.row === accOpen)); }
     if (row.dataset.crow) { colOpen = colOpen === row.dataset.crow ? '' : row.dataset.crow; $$('#v-colors .row').forEach((r) => r.classList.toggle('open', r.dataset.crow === colOpen)); }
     return;
   }
@@ -599,8 +606,9 @@ $('#panel').addEventListener('click', (e) => {
     });
     return;
   }
-  if (t.id === 'addCart') addToCart();
 });
+$('#addCart').onclick = () => { if (S.size) addToCart(); else { setTab('SIZE'); if (phone) setSheet('full'); toast('Pick a size first'); } };
+accEl.addEventListener('click', (e) => { const r = e.target.closest('.rh')?.parentElement; if (!r) return; accOpen = accOpen === r.dataset.row ? null : r.dataset.row; accEl.innerHTML = accHTML(); });
 $('#panel').addEventListener('input', (e) => {
   const t = e.target, ds = t.dataset;
   if (t.id === 'patchQ') { patchQ = t.value; $('#patchGrid').innerHTML = patchGrid(PLACES[selPlace]); return; }
@@ -747,8 +755,6 @@ $('#reset').onclick = () => {
 
 /* ---------- profile ---------- */
 $('#pEdit').innerHTML = I.pencil;
-$('#pShuf').innerHTML = I.shuffle;
-$('#pTag').innerHTML = I.tag;
 function startEdit() {
   nameEl.contentEditable = 'true';
   nameEl.classList.add('editing');
@@ -769,25 +775,21 @@ function endEdit() {
 }
 $('#pEdit').onclick = () => (nameEl.isContentEditable ? endEdit() : startEdit());
 nameEl.addEventListener('blur', () => { if (nameEl.isContentEditable) endEdit(); });
-let shufRot = 0, lastPreset = -1;
-$('#pShuf').onclick = () => {
-  shufRot += 180;
-  $('#pShuf').style.transform = `rotate(${shufRot}deg)`;
+let lastPreset = -1;
+function shuffleTeam() {
   let i;
   do { i = Math.random() * PRESETS.length | 0; } while (i === lastPreset);
   lastPreset = i;
   const [n, P] = PRESETS[i];
   change((s) => { teamColors(s, P); }, { quiet: true });
   toast(`Team colours: ${n}`);
-};
+}
 
 /* ---------- realism -> material detail ---------- */
 const realIn = $('#realIn');
 function applyReal() {
   const v = S.detail;
   figs.style.setProperty('--tex', v / 100);
-  const k = Math.max(0, (50 - v) / 50);
-  bgEl.style.filter = `blur(${k * 4}px) saturate(${1 + k * 0.4})`;
   $('#realVal').textContent = v + '%';
   setRange(realIn, v);
 }
@@ -795,41 +797,15 @@ realIn.addEventListener('input', () => { S.detail = +realIn.value; applyReal(); 
 realIn.addEventListener('change', commit);
 
 /* ---------- filters ---------- */
-const ddw = $('#ddw');
-$('#ddBtn').insertAdjacentHTML('beforeend', I.chev);
-$('#ddList').innerHTML = FILTERS.map((F, j) => `<button data-f="${j}">${F.n}</button>`).join('');
-$('#ddBtn').onclick = (e) => { e.stopPropagation(); ddw.classList.toggle('open'); };
-$$('#ddList button').forEach((b) => { b.onclick = () => { ddw.classList.remove('open'); setGrade(+b.dataset.f); }; });
+$('#filt').innerHTML = FILTERS.map((F, j) => `<button type="button" data-f="${j}" title="${F.n}" aria-label="${F.n}"><i style="filter:${F.f}"></i><i style="background:${F.t}"></i></button>`).join('');
+$('#filt').onclick = (e) => { const b = e.target.closest('button'); if (b) setGrade(+b.dataset.f); };
 function setGrade(j) { if (j === S.grade) return; S.grade = j; applyGrade(); commit(); }
 function applyGrade() {
   const F = FILTERS[S.grade];
   gradeEl.style.filter = F.f;
   tintEl.style.background = F.t;
-  $('#ddLabel').textContent = F.n;
-  $$('#ddList button').forEach((b) => b.classList.toggle('on', +b.dataset.f === S.grade));
-  $$('#thumbs .th').forEach((b) => b.classList.toggle('on', +b.dataset.f === S.grade));
+  $$('#filt button').forEach((b) => { b.classList.toggle('on', +b.dataset.f === S.grade); b.setAttribute('aria-pressed', +b.dataset.f === S.grade); });
 }
-const thumbsEl = $('#thumbs');
-function renderThumbs() {
-  const url = svgURL(jacketSVG(S, 'front', [150, 120, 200, 200]));
-  thumbsEl.innerHTML = '';
-  for (let j = 0; j < 5; j++) {
-    const fi = (thumbStart + j) % FILTERS.length, F = FILTERS[fi], b = document.createElement('button');
-    b.className = 'th' + (fi === S.grade ? ' on' : '');
-    b.dataset.f = fi;
-    b.title = F.n;
-    b.style.filter = F.f;
-    b.style.backgroundImage = `url("${url}")`;
-    b.innerHTML = `<i style="background:${F.t}"></i>`;
-    b.onclick = () => setGrade(fi);
-    thumbsEl.appendChild(b);
-  }
-}
-$('#nx').onclick = () => {
-  thumbStart = (thumbStart + 1) % FILTERS.length;
-  renderThumbs();
-  thumbsEl.animate([{ transform: 'translateX(-14px)' }, { transform: 'translateX(0)' }], { duration: 350, easing: 'cubic-bezier(.2,.7,.2,1)' });
-};
 
 /* ---------- favourites ---------- */
 $('#b-heart').onclick = () => {
@@ -838,56 +814,62 @@ $('#b-heart').onclick = () => {
   else { FAVS.push(k); if (FAVS.length > 40) FAVS.shift(); toast('Added to favourites'); }
   setBadge('heart', FAVS.length);
   refreshMeta();
+  renderLib();
   persist();
 };
 
 /* ---------- library ---------- */
-const libEl = $('#lib'), libRow = $('#libRow'), bagBtn = $('#b-bag'), saveBox = $('#save'), saveBtn = $('#saveBtn');
-function openLib(o) { libEl.classList.toggle('open', o); }
+const libEl = $('#lib'), libRow = $('#libRow'), bagBtn = $('#b-bag'), saveBtn = $('#saveBtn');
+let libTab = 'looks';
+// a favourite is stored as the design itself, so it can be opened again
+const LISTS = { looks: ['Ready designs', () => LOOKS.map(lookDesign)], saved: ['Saved', () => LIB], favs: ['Favourites', () => FAVS.map((k) => { const s = merge(JSON.parse(k)); return { ...s, name: s.name || `${cname(s.c.body)} ${SHORT[s.body]}` }; })] };
+function openLib(o) { libEl.classList.toggle('open', o); if (o) renderLib(); }
 bagBtn.onclick = () => openLib(!libEl.classList.contains('open'));
+$('#libX').onclick = () => openLib(false);
+$('#libTabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { libTab = b.dataset.l; renderLib(); libRow.scrollTop = 0; } };
+const EMPTY = { saved: 'Save a design and it stays here, on this device.', favs: 'Tap the heart to keep a design here.' };
 function renderLib() {
-  libRow.innerHTML = LIB.length ? LIB.map((s, i) => `<button class="ls" data-i="${i}" title="${esc(s.name)} · ${money(price(s).total)}" style="background-image:url('${svgURL(jacketSVG(s, 'front'))}')"><span class="x" data-del="${i}">×</span></button>`).join('') : '<div class="lempty">Save a design to start your library.</div>';
-  $('#libNote').textContent = `${LIB.length} saved`;
   setBadge('bag', LIB.length, false);
+  if (!libEl.classList.contains('open')) return; // the drawings are made when someone looks
+  const n = { looks: LOOKS.length, saved: LIB.length, favs: FAVS.length };
+  $('#libTabs').innerHTML = Object.entries(LISTS).map(([k, [l]]) => `<button type="button" data-l="${k}" class="${k === libTab ? 'on' : ''}" aria-pressed="${k === libTab}">${l}<i>${n[k]}</i></button>`).join('');
+  libRow.innerHTML = LISTS[libTab][1]().map((s, i) => `<div class="ls"><button type="button" data-i="${i}" title="${esc(s.name)}"><span style="background-image:url('${svgURL(jacketSVG(s, 'front'))}')"></span><b>${esc(s.name)}</b><small>${money(price(s).total)}</small></button>${libTab === 'looks' ? '' : `<button type="button" class="x" data-del="${i}" aria-label="Remove ${esc(s.name)}">×</button>`}</div>`).join('') || `<div class="lempty">${EMPTY[libTab]}</div>`;
 }
 libRow.addEventListener('click', (e) => {
-  const del = e.target.closest('[data-del]');
-  if (del) { e.stopPropagation(); LIB.splice(+del.dataset.del, 1); renderLib(); persist(); toast('Removed from library'); return; }
-  const c = e.target.closest('.ls');
-  if (c && c.dataset.i) { applySnap(LIB[+c.dataset.i]); commit(); toast(`Loaded ${S.name}`); }
+  const b = e.target.closest('button');
+  if (!b) return;
+  const i = +(b.dataset.del ?? b.dataset.i);
+  if (b.dataset.del) {
+    (libTab === 'saved' ? LIB : FAVS).splice(i, 1);
+    setBadge('heart', FAVS.length, false);
+    refreshMeta();
+    renderLib();
+    persist();
+    toast(libTab === 'saved' ? 'Removed from saved designs' : 'Removed from favourites');
+    return;
+  }
+  const pickd = clone(LISTS[libTab][1]()[i]), keep = { size: S.size, unit: S.unit, custom: S.custom, note: S.note, grade: S.grade, detail: S.detail };
+  applySnap(libTab === 'saved' ? pickd : { ...pickd, ...keep, name: pickd.name || S.name }); // a ready design keeps the size already chosen
+  commit();
+  if (phone) openLib(false);
+  toast(`Loaded ${S.name}`);
 });
 function flyTo(x1, y1, w1, h1, done) {
-  const sr = stage.getBoundingClientRect(), sc = phone ? 1 : sr.width / 1600, mr = modelWrap.getBoundingClientRect();
-  const mw = mr.width / sc, x0 = (mr.left - sr.left) / sc + mw * 0.15, y0 = (mr.top - sr.top) / sc, w0 = mw * 0.7, h0 = mr.height / sc;
+  const sr = stage.getBoundingClientRect(), mr = modelWrap.getBoundingClientRect();
+  const h0 = mr.height * 0.86, w0 = h0 * 0.8, x0 = mr.left - sr.left + (mr.width - w0) / 2, y0 = mr.top - sr.top;
   const fl = document.createElement('div');
   fl.className = 'flyer';
-  fl.style.cssText = `left:${x0}px;top:${y0}px;width:${w0}px;height:${h0}px;background-image:url("${svgURL(jacketSVG(S, 'front'))}");filter:${FILTERS[S.grade].f}`;
+  fl.style.cssText = `left:${x0}px;top:${y0}px;width:${w0}px;height:${h0}px;background-image:url("${svgURL(jacketSVG(S, 'front'))}")`;
   stage.appendChild(fl);
   void fl.offsetWidth;
   requestAnimationFrame(() => { Object.assign(fl.style, { left: x1 + 'px', top: y1 + 'px', width: w1 + 'px', height: h1 + 'px' }); });
   setTimeout(() => { fl.remove(); done(); }, 860);
 }
-function saveToLib(msg = 'Saved to library') {
-  saveBtn.classList.remove('shine');
-  void saveBtn.offsetWidth;
-  saveBtn.classList.add('shine');
-  openLib(true);
-  $('.lempty')?.remove();
-  const slot = document.createElement('button');
-  slot.className = 'ls pending';
-  libRow.appendChild(slot);
-  libRow.scrollLeft = libRow.scrollWidth;
-  const snap = clone(S);
-  const [lx, ly] = phone ? [libEl.offsetLeft, libEl.offsetTop] : [504, 560];
-  flyTo(lx + 1 + slot.offsetLeft - libRow.scrollLeft, ly + 1 + slot.offsetTop, 72, 104, () => {
-    LIB.push(snap);
-    renderLib();
-    libRow.lastElementChild.classList.add('pop');
-    libRow.scrollLeft = libRow.scrollWidth;
-    setBadge('bag', LIB.length);
-    persist();
-    toast(msg);
-  });
+function saveToLib(msg = 'Design saved') {
+  const snap = clone(S), r = bagBtn.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+  LIB.push(snap);
+  persist();
+  flyTo(r.left - sr.left, r.top - sr.top, r.width, r.height, () => { libTab = 'saved'; renderLib(); setBadge('bag', LIB.length); toast(msg); });
 }
 saveBtn.onclick = () => saveToLib();
 
@@ -913,16 +895,9 @@ store.api = {
   removeDesigns(items) { CART = CART.filter((it) => !items.includes(it)); renderCart(); persist(); },
 };
 function addToCart() {
-  if (!S.size) {
-    toast('Pick a size first');
-    const o = $('#v-size .opts');
-    if (o) { o.classList.remove('err'); void o.offsetWidth; o.classList.add('err'); }
-    V.size.scrollTop = 0;
-    return;
-  }
   const it = { s: clone(S), price: price().total };
-  const cart = $('#b-cart'), sr = stage.getBoundingClientRect(), sc = phone ? 1 : sr.width / 1600, r = cart.getBoundingClientRect();
-  flyTo((r.left - sr.left) / sc, (r.top - sr.top) / sc, 50, 50, () => {
+  const cart = $('#b-cart'), sr = stage.getBoundingClientRect(), r = cart.getBoundingClientRect();
+  flyTo(r.left - sr.left, r.top - sr.top, r.width, r.height, () => {
     CART.push(it);
     setBadge('cart', CART.length);
     persist();
@@ -1006,32 +981,20 @@ $$('#more button').forEach((b) => {
     const m = b.dataset.m;
     if (m === 'share') share();
     if (m === 'export') exportPNG();
+    if (m === 'rand') randomize();
     if (m === 'dup') saveToLib('Duplicated to library');
     if (m === 'guide') window.open('/size-guide', '_blank');
   };
 });
+const libGone = (e) => !e.target.isConnected; // the click itself redrew the list it was in
 document.addEventListener('click', (e) => {
-  if (!ddw.contains(e.target)) ddw.classList.remove('open');
   if (!$('#more').contains(e.target)) $('#more').classList.remove('open');
   if (!cartP.contains(e.target) && !$('#b-cart').contains(e.target)) cartP.classList.remove('open');
-  if (libEl.classList.contains('open') && !libEl.contains(e.target) && !bagBtn.contains(e.target) && !saveBox.contains(e.target) && !$('#more').contains(e.target)) openLib(false);
+  if (libEl.classList.contains('open') && !libEl.contains(e.target) && !bagBtn.contains(e.target) && !saveBtn.contains(e.target) && !libGone(e) && !$('#more').contains(e.target)) openLib(false);
 }, { signal });
 
 /* ---------- randomize ---------- */
-const randIc = $('#randIc');
-randIc.innerHTML = I.rand;
-let randRot = 0, rolling = false;
-$('#rand').onclick = () => {
-  if (rolling) return;
-  rolling = true;
-  randRot += 360;
-  randIc.firstElementChild.style.transform = `rotate(${randRot}deg)`;
-  const items = $$('#side .sb');
-  let step = 0, delay = 50;
-  const tick = () => {
-    items.forEach((c) => c.classList.remove('roul'));
-    if (step < 14) { items[step % items.length].classList.add('roul'); step++; setTimeout(tick, delay); delay += 8; return; }
-    rolling = false;
+function randomize() {
     change((s) => {
       s.body = Math.random() < 0.55 ? 'Melton Wool' : pick(Object.keys(MAT));
       s.sleeves = pick(SLEEVES_FOR(s.body));
@@ -1053,10 +1016,8 @@ $('#rand').onclick = () => {
       s.grade = Math.random() * 4 | 0;
     }, { quiet: true });
     applyGrade();
-    toast('Fresh jacket rolled — undo brings the last one back');
-  };
-  tick();
-};
+    toast('Fresh jacket rolled. Undo brings the last one back');
+}
 
 /* ---------- keyboard ---------- */
 addEventListener('keydown', (e) => {
@@ -1073,6 +1034,8 @@ addEventListener('keydown', (e) => {
 
 /* ---------- init ---------- */
 load();
+// this jacket's fabrics start loading now, not after three.js and the model have arrived
+for (const t of new Set(['rib', SWATCH[S.body], SWATCH[S.sleeves]])) for (const k of ['c', 'n', 'orm']) { const i = new Image(); i.crossOrigin = 'anonymous'; i.src = texturePath(t, k, lowTier()); }
 syncCart();
 HIST = [clone(S)];
 hi = 0;
@@ -1090,7 +1053,6 @@ setSide('Collar');
 setTab('MATERIALS');
 refreshMeta();
 updMinis();
-requestAnimationFrame(posInd);
 /* links from the store's product and category pages preload a build; undo brings the saved design back */
 const q = new URLSearchParams(location.search), product = SEED.find((p) => p.slug === q.get('start'));
 const wool = ['Melton Wool', 'Cowhide Leather'], full = ['Cowhide Leather', 'Cowhide Leather'];
@@ -1104,7 +1066,6 @@ if (build && !location.hash.startsWith('#d=')) {
   }, { anim: false, quiet: true });
   history.replaceState(null, '', location.pathname); // a reload keeps the customer's edits
 }
-addEventListener('load', posInd, { signal });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { posInd(); showJacket(false); });
-return () => { ac.abort(); off3D(); store.api = null; bridge.designer = null; };
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => showJacket(false));
+return () => { ac.abort(); seen.disconnect(); document.body.classList.remove('in-studio'); off3D(); store.api = null; bridge.designer = null; };
 }

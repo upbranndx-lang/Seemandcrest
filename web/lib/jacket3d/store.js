@@ -10,3 +10,7 @@ export const use3D = create(() => ({
 }));
 // set by components/Jacket3D.jsx: go(view), zoom(), reset(), snapshot(); by lib/designer.js: select(place), move(place, change)
 export const bridge = { viewer: null, designer: null };
+
+// Phones and weak graphics chips get 256 px maps and skip the extra light layers.
+export const lowTier = () => typeof navigator !== 'undefined' && (matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4);
+export const texturePath = (tex, kind, low) => `/3d/tex/${low ? 'low/' : ''}${tex}-${kind}.webp`;

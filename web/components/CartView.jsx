@@ -6,6 +6,32 @@ import { removeCatalogItem, updateCatalogItem } from '../lib/cart';
 import { useCatalog } from '../lib/useCatalog';
 import CartThumbnail from './CartThumbnail';
 
+// Jackets from the varsity studio wait in its own cart: they are made to order and sent with the form on that page.
+function StudioJackets({ empty }) {
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    try { setList(JSON.parse(localStorage.getItem('sc-varsity-designer-v1')).cart.filter((it) => it?.s?.name && Number.isFinite(it.price))); } catch { /* nothing designed yet */ }
+  }, []);
+  if (!list.length) return empty || null;
+  return (
+    <section aria-labelledby="studio-cart">
+      <h2 id="studio-cart">Your custom jackets</h2>
+      <ul className="cart-list">
+        {list.map((it, i) => (
+          <li key={i} style={{ gridTemplateColumns: '1fr' }}>
+            <div>
+              <h3>{it.s.name}</h3>
+              <p>{it.s.body} · {it.s.size === 'Custom' ? 'custom fit' : `size ${it.s.size}`} · ${it.price}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="cart-total">Custom jackets · ${list.reduce((a, it) => a + it.price, 0)} USD</p>
+      <a className="btn acc" href="/design-your-own/varsity-jackets#order">Order custom jackets</a>
+    </section>
+  );
+}
+
 export default function CartView() {
   const items = useCatalog();
   const [session, setSession] = useState(null);
@@ -27,7 +53,7 @@ export default function CartView() {
   }
 
   if (!items) return <p role="status">Loading cart…</p>;
-  if (!items.length) return <p>Your cart is empty. <a href="/varsity-jackets">Browse jackets</a>.</p>;
+  if (!items.length) return <StudioJackets empty={<p>Your cart is empty. <a href="/varsity-jackets">Browse jackets</a>.</p>} />;
   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   return (
     <div className="cart-page">
@@ -55,6 +81,7 @@ export default function CartView() {
       {error && <p role="alert">{error}</p>}
       <p className="cart-total">Subtotal · ${total} USD</p>
       {saving ? <p role="status">Updating cart…</p> : <Link className="btn acc" href="/checkout">Checkout</Link>}
+      <StudioJackets />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // PBR material library for the 3D jacket. Texture maps come from 3d/make-textures.mjs.
 import * as THREE from 'three';
+import { texturePath } from './store';
 
 const ATLAS = 2; // metres of cloth per UV unit, as in 3d/build_jacket.py
 // tex: map set. tile: size of one tile in metres. bump: normal strength. The rest is how the surface answers light.
@@ -24,10 +25,6 @@ export const SURFACES = {
   Metal: { rough: 0.28, metal: 1, spec: 1 },
   Cord: { rough: 0.8, spec: 0.3 },
 };
-
-// Phones and weak graphics chips get 256 px maps and skip the extra light layers.
-export const lowTier = () => typeof navigator !== 'undefined' && (matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4);
-export const texturePath = (tex, kind, low) => `/3d/tex/${low ? 'low/' : ''}${tex}-${kind}.webp`;
 
 const loader = new THREE.TextureLoader();
 const cache = new Map();

@@ -12,67 +12,30 @@ export default function VarsityDesigner() {
 
   return (
     <section id="vd" ref={ref} aria-label="Varsity jacket designer">
-      <div id="scene">
-        <div id="grade"><div id="bg"></div><div id="tint"></div></div>
-        <div id="vignette"></div>
-      </div>
+      <div id="scene"><div id="grade"></div><div id="tint"></div></div>
 
       <div id="stage">
         <div id="modelWrap" className="full">
-          <div id="shadow"></div>
-          <div id="modelInner"><div id="breath"><div id="figs"></div><div id="scan"></div><div id="hotspots"></div></div></div>
+          <div id="modelInner"><div id="figs"></div><div id="scan"></div><div id="hotspots"></div></div>
           <Jacket3D />
         </div>
 
-        <div id="tabs" className="glass"><span id="tabInd" className="pill-on"></span></div>
-        <div id="icons"></div>
-        <div id="more" className="glass">
-          <button data-m="share">Share design link</button>
-          <button data-m="export">Download image</button>
-          <button data-m="dup">Duplicate to library</button>
-          <button data-m="guide">Size guide</button>
-        </div>
-        <div id="cartP" className="glass">
-          <h3>Cart<small id="cartNote">0 jackets</small></h3>
-          <div className="cl" id="cartList"></div>
-          <div className="tot"><span>Total</span><b id="cartTot">$0</b></div>
-          <button className="ob" id="checkout">Request order</button>
-          <p className="note">We reply with a proof and confirm before anything is cut.</p>
-        </div>
-
-        <div id="profile" className="glass">
+        <header id="profile">
           <div id="ava"></div>
-          <div>
+          <div className="who">
             <div className="pname">
               <span id="pName">Jacket #1</span>
               <button id="pEdit" className="rb38" aria-label="Rename jacket"></button>
-              <button id="pShuf" className="glass rb38" aria-label="Shuffle team colours"></button>
             </div>
-            <div className="meta">
-              <span id="pMat"></span><span className="dv"></span>
-              <span id="pSize"></span><span className="dv"></span>
-              <span className="wx"><span id="pTag"></span><span id="pPrice"></span><span className="wtip" id="pTip"></span></span>
-            </div>
+            <div className="meta"><span id="pMat"></span><span className="dv"></span><span id="pSize"></span></div>
           </div>
-        </div>
+        </header>
+        <div id="icons"></div>
 
-        <div id="side" className="glass"><span id="sideInd" className="pill-on"></span></div>
-        <button id="rand" className="glass"><span id="randIc"></span>Randomize jacket</button>
+        <nav id="tabs" className="glass" aria-label="Design sections"></nav>
+        <div id="side" className="glass" role="group" aria-label="Jacket parts"></div>
 
-        <div id="panel" className="glass">
-          <div className="view" id="v-mat"></div>
-          <div className="view" id="v-style"></div>
-          <div className="view" id="v-colors"></div>
-          <div className="view" id="v-designs"></div>
-          <div className="view" id="v-size"></div>
-        </div>
-
-        <div id="lib" className="glass">
-          <h3>Library<small id="libNote">0 saved</small></h3>
-          <div className="lr" id="libRow"></div>
-        </div>
-
-        <div id="ctrl" className="glass">
+        <div id="ctrl" className="glass" role="group" aria-label="History and view">
           <button className="cb" id="undo"></button>
           <button className="cb" id="redo"></button>
           <button className="cb" id="view"></button>
@@ -80,28 +43,54 @@ export default function VarsityDesigner() {
           <button className="cb" id="reset"></button>
         </div>
 
-        <div id="real" className="glass">
-          <div className="rtop"><span className="t">Material detail</span></div>
-          <div className="rmid"><input type="range" id="realIn" min="0" max="100" defaultValue="80" /><b id="realVal">80%</b></div>
-          <div className="rends"><span>Flat</span><span>Photo real</span></div>
-        </div>
-
-        <div id="filt" className="glass">
-          <div className="ddw" id="ddw">
-            <div className="t">Filter</div>
-            <button id="ddBtn"><span id="ddLabel">Daylight</span></button>
-            <div id="ddList" className="glass"></div>
+        <div id="panel" className="glass">
+          <button id="grab" type="button" aria-label="Resize the options panel"></button>
+          <div className="views">
+            <div className="view" id="v-mat"></div>
+            <div className="view" id="v-style"></div>
+            <div className="view" id="v-colors"></div>
+            <div className="view" id="v-designs"></div>
+            <div className="view" id="v-size"></div>
           </div>
-          <div className="thumbs" id="thumbs"></div>
-          <button className="nx" id="nx" aria-label="More filters">›</button>
+          <div id="acc" className="acc" hidden></div>
+          <footer id="foot">
+            <button id="sum" type="button" aria-expanded="false" aria-controls="acc"><small>Total</small><b id="pPrice"></b><span id="sumIc"></span></button>
+            <button id="saveBtn" type="button" className="ob ghost">Save</button>
+            <button id="addCart" type="button" className="ob">Add to cart</button>
+          </footer>
         </div>
 
-        <div id="save" className="glass"><button id="saveBtn">SAVE DESIGN</button></div>
+        <div id="more" className="glass pop">
+          <button data-m="share">Share design link</button>
+          <button data-m="export">Download image</button>
+          <button data-m="dup">Duplicate to library</button>
+          <button data-m="rand">Surprise me</button>
+          <button data-m="guide">Size guide</button>
+          <div className="look">
+            <label htmlFor="realIn"><span>Fabric detail</span><b id="realVal">80%</b></label>
+            <input type="range" id="realIn" min="0" max="100" defaultValue="80" />
+            <span>Backdrop light</span>
+            <div id="filt" role="group" aria-label="Backdrop light"></div>
+          </div>
+        </div>
+        <div id="cartP" className="glass pop">
+          <h3>Cart<small id="cartNote">0 jackets</small></h3>
+          <div className="cl" id="cartList"></div>
+          <div className="tot"><span>Total</span><b id="cartTot">$0</b></div>
+          <button className="ob" id="checkout">Request order</button>
+          <p className="note">We reply with a proof and confirm before anything is cut.</p>
+        </div>
+        <div id="lib" className="glass pop" role="dialog" aria-label="Design library">
+          <div className="lh">
+            <div className="ltabs" id="libTabs"></div>
+            <button id="libX" type="button" className="rb38" aria-label="Close the library">×</button>
+          </div>
+          <div className="lr" id="libRow"></div>
+        </div>
 
-        <div id="toast" className="glass"><span id="toastIc"></span><span id="toastMsg"></span></div>
+        <div id="toast" className="pop" role="status"><span id="toastIc"></span><span id="toastMsg"></span></div>
       </div>
       <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
-
     </section>
   );
 }

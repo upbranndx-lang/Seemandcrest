@@ -1,13 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { ORDER_STATUSES, orderStatusLabel } from '../lib/support';
-import { jacketSVG, merge, spec } from '../lib/designer-model';
+import { PLACES, jacketSVG, spec, withArtwork } from '../lib/designer-model';
 import { ListFoot, money, OrdersTable, usePaged, when } from './admin-ui';
 
 const STATUSES = [...ORDER_STATUSES.map(([value]) => value), 'cancelled'];
 
-function DesignedJacket({ item }) {
-  const s = merge(item); // also cleans customer input before it is drawn as HTML
+function DesignedJacket({ item, artwork }) {
+  const s = withArtwork(item, artwork); // also cleans customer input before it is drawn as HTML
   return (
     <section className="admin-card-box pad">
       <h2>{s.name} · {money(item.price)}</h2>
@@ -19,6 +19,12 @@ function DesignedJacket({ item }) {
           </figure>
         ))}
         <p className="admin-spec">{spec(s)}</p>
+        {Object.keys(PLACES).filter((k) => s.d[k].mode === 'upload' && s.d[k].upload.img).map((k) => (
+          <figure key={k}>
+            <a href={s.d[k].upload.img} download={`${k}.png`}><img src={s.d[k].upload.img} alt={`Customer artwork, ${PLACES[k].n}`} width="120" /></a>
+            <figcaption>{PLACES[k].n} artwork · click to download</figcaption>
+          </figure>
+        ))}
       </div>
     </section>
   );
@@ -126,7 +132,7 @@ function OrderDetail({ api, run, busy, reloads, code, close, onStatus }) {
         </dl>
       </section>
       {order.kind === 'catalog' ? <StoreItems order={order} />
-        : order.design?.kind === 'varsity' ? order.design.items.map((item, i) => <DesignedJacket key={i} item={item} />)
+        : order.design?.kind === 'varsity' ? order.design.items.map((item, i) => <DesignedJacket key={i} item={item} artwork={order.design.artwork} />)
           : <LabDesign design={order.design} />}
     </>
   );

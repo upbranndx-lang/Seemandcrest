@@ -10,6 +10,7 @@ Everything on the 3D designer page comes from this folder. You do not need to op
 | `build_jacket.py` | Turns the simulated cloth into the finished core jacket, with UVs, materials and shading |
 | `options.py` | Other collars, hood, zip, pockets, raglan sleeves, piping and stripes |
 | `make-textures.mjs` | Draws the fabric textures |
+| `make-swatches.mjs` | Makes the small cloth pictures on the material cards |
 | `build.mjs` | Runs all of the above and writes the website files |
 | `../web/public/3d/` | Output used by the website |
 
@@ -50,6 +51,23 @@ One UV unit is 2 m of cloth on every mesh, so a texture has the same real-world 
 ## Materials
 
 13 texture sets, each with a colour variation map (`-c`), a normal map (`-n`) and an AO/roughness map (`-orm`), at 512 px, and at 256 px in `tex/low` for phones and weaker computers. The colour maps are neutral, so any HEX colour can be applied. `SURFACES` in `web/lib/jacket3d/materials.js` holds the real size, relief, sheen, clearcoat and anisotropy of each fabric. Names match the materials in the price list.
+
+## Speed
+
+Measured 2027-01-01 with `node web/scripts/bench-designer.mjs <url> [desktop|phone]` on an i7-8665U laptop (Intel UHD 620, 8 GB), old and new production builds in turn, three runs, middle value. "Phone" is a phone-sized page on the same laptop with the processor slowed 2x, not a real phone.
+
+| | Desktop before | Desktop after | Phone size before | Phone size after |
+|---|---|---|---|---|
+| Turning the jacket | 30 FPS | 60 FPS | 31 FPS | 60 FPS |
+| Turning, with an extra back patch | 13 FPS | 60 FPS | 12 FPS | 60 FPS |
+| Jacket visible | 7.1 s | 4.7 s | 6.5 s | 5.2 s |
+| Page frozen while loading, total | 3.4 s | 2.0 s | 2.6 s | 2.1 s |
+| Download | 3.1 MB | 2.6 MB | 2.8 MB | 2.3 MB |
+
+- The jacket itself takes about 7 ms of graphics time a frame. The old page was slow because `backdrop-filter` and the moving backdrop were redrawn on every frame, so the model and shadows were not reduced.
+- Nothing is drawn while the jacket is still. If frames get slow, resolution drops while it moves and returns when it stops.
+- Draco: the jacket would be 312 KB instead of 410 KB (gzip), but its decoder adds 97 KB, so the first load gains nothing. Meshopt stays.
+- KTX2: not built or measured. Its decoder is 241 KB (gzip), and texture memory is only 48 MB on desktop and 19 MB on phones. WebP stays.
 
 ## Known limits
 

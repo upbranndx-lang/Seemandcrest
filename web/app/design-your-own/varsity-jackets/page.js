@@ -93,6 +93,7 @@ export default function VarsityDesignPage() {
   return (
     <>
       <link rel="stylesheet" href={FONTS} precedence="default" />
+      <link rel="preload" as="fetch" crossOrigin="anonymous" href="/3d/jacket.glb" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(LAB_JSON) }}

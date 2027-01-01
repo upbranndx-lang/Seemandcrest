@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { STYLES, LEATHERS, unitPrice } from './price.js';
-import { DesignerItem, designerPrice } from './designer-price.js';
+import { Artwork, DesignerItem, designerPrice } from './designer-price.js';
 import { db, checkConnection } from './supabase.js';
 import { mailConfigured, mailCustomer, notify } from './mail.js';
 import { approvedRatings, registerReviews } from './reviews.js';
@@ -31,7 +31,8 @@ const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
 const app = express();
 app.set('trust proxy', 1);
 app.use(cors({ origin: ORIGINS }));
-app.use(express.json({ limit: '100kb' }));
+const smallJson = express.json({ limit: '100kb' }), orderJson = express.json({ limit: '4mb' }); // a designer order carries its artwork; Vercel stops at 4.5 MB
+app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/orders' ? orderJson : smallJson)(req, res, next));
 const needDb = (_req, res, next) => (db ? next() : res.status(503).json({ error: 'Database not configured' }));
 const dbFail = (res, error, fallback) => {
   console.error(error);
@@ -509,7 +510,10 @@ const DesignOrder = z.object({
 });
 
 // Varsity designer cart: one line per jacket (the orders table allows 10 per order)
-const DesignerOrder = DesignOrder.omit({ design: true, quantity: true }).extend({ designs: z.array(DesignerItem).min(1).max(10) });
+const DesignerOrder = DesignOrder.omit({ design: true, quantity: true }).extend({
+  designs: z.array(DesignerItem).min(1).max(10),
+  artwork: z.array(Artwork).max(20).optional().default([]), // uploaded pictures; a design points at one by its place in this list
+}).refine((o) => o.designs.every((d) => Object.values(d.d).every((pl) => pl.upload?.file === undefined || pl.upload.file < o.artwork.length)), 'Artwork is missing');
 
 const CatalogItem = z.object({
   slug: z.string().trim().min(2).max(80),
@@ -555,7 +559,7 @@ app.post('/api/orders', rateLimit({ windowMs: 60_000, limit: 10 }), needDb, asyn
   const { error } = await db.from('orders').insert({
     order_code: code,
     customer: o.customer,
-    design: { kind: 'varsity', style: 'varsity', name: items[0].name, items },
+    design: { kind: 'varsity', style: 'varsity', name: items[0].name, items, ...(o.artwork.length ? { artwork: o.artwork } : {}) },
     quantity: items.length,
     total,
     payment: o.payment,

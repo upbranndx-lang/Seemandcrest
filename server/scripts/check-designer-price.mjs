@@ -1,7 +1,7 @@
 // Fails if the designer's prices in the web app and on the server drift apart.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DesignerItem, designerPrice } from '../src/designer-price.js';
+import { Artwork, DesignerItem, designerPrice } from '../src/designer-price.js';
 
 const src = readFileSync(new URL('../../web/lib/designer-model.js', import.meta.url), 'utf8'); // web/ is not an ES module package, so load it from source
 const m = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
@@ -36,6 +36,13 @@ for (let i = 0; i < 3000; i++) {
   assert.ok(Number.isInteger(m.price(clean).total));
   assert.equal(m.price(m.merge(parsed)).total, m.price(clean).total); // what /admin shows
 }
+// artwork: one copy per picture, each design pointing at its own, and admin gets it back
+const png = (x) => 'data:image/png;base64,iVBORw0KGgo' + x, withArt = (x) => m.merge({ size: 'M', d: { left_chest: { mode: 'upload', upload: { img: png(x), raw: png(x) } } } });
+const sent = m.orderBody([withArt('A'), withArt('B'), withArt('A')]);
+assert.deepEqual(sent.artwork, [png('A'), png('B')]);
+assert.deepEqual(sent.designs.map((d) => DesignerItem.parse(d).d.left_chest.upload.file), [0, 1, 0]);
+assert.equal(m.withArtwork(sent.designs[1], sent.artwork).d.left_chest.upload.img, png('B'));
+assert.ok(sent.artwork.every((a) => Artwork.safeParse(a).success) && !Artwork.safeParse('data:image/svg+xml;base64,PHN2Zz4=').success && !Artwork.safeParse('https://example.com/a.png').success);
 const old = m.merge({ body: 'Melton Wool', sleeves: 'Sheep Leather', d: { left_chest: { mode: 'letters', letters: { text: 'A' } } } }); // saved before the 3D jacket
 assert.ok(old.sleeveR === 'Sheep Leather' && old.trim.cuffs === 'knit' && old.d.left_chest.at.x === 0 && m.price(old).total === 390);
 const bad = m.merge({ trim: { cuffs: '<b>', x: '<b>' }, c: { cuffs: '<b>', evil: '<b>', body: '"><img src=x onerror=alert(1)>' }, unit: '<b>', size: '<b>', d: { left_chest: { mode: 'name', name: { text: '<b>', fill: '"><script>' } } } });

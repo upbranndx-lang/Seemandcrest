@@ -1,11 +1,11 @@
 'use client';
 import { Component, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, Environment, Lightformer, Line, useGLTF, useProgress } from '@react-three/drei';
 import { PLACES, SPOT, active } from '../lib/designer-model';
-import { bridge, use3D } from '../lib/jacket3d/store';
-import { applySurface, createMaterial, loadSurface, lowTier } from '../lib/jacket3d/materials';
+import { bridge, lowTier, use3D } from '../lib/jacket3d/store';
+import { applySurface, createMaterial, loadSurface } from '../lib/jacket3d/materials';
 import { jacketParts } from '../lib/jacket3d/parts';
 import { artKey, artScale, makeArtwork } from '../lib/jacket3d/artwork';
 import { chartMeshes, patchFrame, patchGeometry, sampler, uvToChart } from '../lib/jacket3d/surface';
@@ -43,17 +43,21 @@ function Part({ node, part, detail, low, onDressed }) {
 
 function Jacket({ s, inside, low, children }) {
   const parts = jacketParts(s, inside), groups = [...new Set(parts.map((p) => p.group))];
-  const files = useGLTF(groups.map(file), false, true), root = useRef(null), redraw = useRedraw();
+  const files = useGLTF(groups.map(file), false, true), root = useRef(null), redraw = useRedraw(), { gl, scene, camera } = useThree();
   const nodes = Object.assign({}, ...files.map((f) => f.nodes)), [meshes, setMeshes] = useState([]);
-  const names = parts.filter((p) => nodes[p.name]).map((p) => p.name), sign = names.join(), dressed = useRef(new Set());
+  const names = parts.filter((p) => nodes[p.name]).map((p) => p.name), sign = names.join(), dressed = useRef(new Set()), shown = useRef(false);
   const onDressed = useCallback((name) => {
     dressed.current.add(name);
-    if (!use3D.getState().ready && sign.split(',').every((n) => dressed.current.has(n))) use3D.setState({ ready: true });
-  }, [sign]);
+    if (shown.current || !sign.split(',').every((n) => dressed.current.has(n))) return;
+    shown.current = true;
+    // the graphics driver builds the fabrics in the background; drawing them straight away froze the page for a second
+    const show = () => { if (!root.current) return; root.current.visible = true; redraw(); use3D.setState({ ready: true }); };
+    gl.compileAsync(scene, camera).then(show, show);
+  }, [sign, gl, scene, camera, redraw]);
   useLayoutEffect(() => { setMeshes(root.current.children.filter((m) => m.isMesh)); redraw(); }, [sign, redraw]);
   return (
     <>
-      <group ref={root} onDoubleClick={(e) => { e.stopPropagation(); bridge.viewer?.focus(e.point); }} onClick={(e) => { if (e.delta < 5) pickPlace(e, meshes); }}>
+      <group ref={root} visible={shown.current} onDoubleClick={(e) => { e.stopPropagation(); bridge.viewer?.focus(e.point); }} onClick={(e) => { if (e.delta < 5) pickPlace(e, meshes); }}>
         {parts.map((p) => nodes[p.name] && <Part key={p.name + (p.banded ? 'b' : '')} node={nodes[p.name]} part={p} detail={s.detail} low={low} onDressed={onDressed} />)}
       </group>
       {!!meshes.length && children(meshes)}
@@ -196,9 +200,27 @@ function CameraLight({ low }) {
     shadow-camera-left={-0.55} shadow-camera-right={0.55} shadow-camera-top={0.55} shadow-camera-bottom={-0.55} shadow-camera-near={0.3} shadow-camera-far={3} />;
 }
 
+// A slow graphics chip gets fewer pixels while the jacket moves and the full picture once it rests.
+function Adapt({ dpr }) {
+  const setDpr = useThree((o) => o.setDpr), k = useRef({ q: 1, cut: false, slow: 0, last: 0, timer: 0 }).current;
+  useEffect(() => () => clearTimeout(k.timer), [k]);
+  useFrame(() => {
+    const now = performance.now(), ms = now - k.last;
+    k.last = now;
+    clearTimeout(k.timer);
+    k.timer = setTimeout(() => { k.slow = 0; if (k.cut) { k.cut = false; setDpr(dpr); } }, 220); // setDpr draws a frame, so only when it changes something
+    if (ms > 200) return; // the first frame of a move
+    k.slow = Math.max(0, k.slow + (ms > 26 ? 1 : -0.5));
+    const worse = k.slow > 7 && k.q > 0.6;
+    if (worse) { k.q -= 0.2; k.slow = 0; }
+    if (worse || (k.q < 1 && !k.cut)) { k.cut = true; setDpr(dpr * k.q); } // a device that was slow before starts reduced
+  });
+  return null;
+}
+
 function Rig() {
   const ref = useRef(null), { size, gl, scene, camera, invalidate } = useThree();
-  const t = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), far = Math.max(0.42 / t, 0.43 / t / (size.width / size.height)) + 0.18;
+  const t = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), far = Math.max(0.49 / t, (0.36 / t) * (size.height / Math.max(150, size.height - 124)), 0.47 / t / (size.width / size.height)) + 0.18; // room for the buttons above and below the jacket
   useEffect(() => {
     const c = ref.current, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, polar = THREE.MathUtils.degToRad(87);
     gl.domElement.style.touchAction = 'pan-y'; // a finger can still scroll the page up and down
@@ -255,9 +277,9 @@ export default function Jacket3D() {
   const now = use3D((o) => o.s), view = use3D((o) => o.view), selected = use3D((o) => o.selected), ready = use3D((o) => o.ready), failed = use3D((o) => o.failed);
   const s = useDeferredValue(now), inside = useDeferredValue(view === 'inside'); // the old jacket stays up while a new part loads
   const [low] = useState(lowTier);
-  const box = useRef(null), [dpr, setDpr] = useState(1);
-  useEffect(() => { // the desktop stage is scaled with CSS, so sharpness follows the size on screen
-    const fit = () => { const b = box.current; if (b?.offsetWidth) setDpr(Math.min(low ? 1.5 : 2, devicePixelRatio * (b.getBoundingClientRect().width / b.offsetWidth))); };
+  const [dpr, setDpr] = useState(1);
+  useEffect(() => { // also after the window moves to another screen
+    const fit = () => setDpr(Math.min(low ? 1.5 : 2, devicePixelRatio));
     fit();
     addEventListener('resize', fit);
     return () => removeEventListener('resize', fit);
@@ -265,14 +287,15 @@ export default function Jacket3D() {
   useEffect(() => () => use3D.setState({ ready: false, selected: null }), []);
   if (failed || !s) return null;
   return (
-    <div className="v3" ref={box}>
+    <div className="v3">
       <Guard>
-        <Canvas frameloop="demand" shadows="percentage" dpr={dpr} resize={{ offsetSize: true, scroll: false }} camera={{ fov: FOV, near: 0.05, far: 12, position: [0, -0.25, 2.4] }} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+        <Canvas frameloop="demand" shadows="percentage" dpr={dpr} resize={{ scroll: false, debounce: { scroll: 0, resize: 120 } }} camera={{ fov: FOV, near: 0.05, far: 12, position: [0, -0.25, 2.4] }} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
           aria-label="3D varsity jacket. Drag to turn it, scroll or pinch to zoom, double-click to look closer."
           onCreated={({ gl }) => { gl.toneMapping = THREE.LinearToneMapping; /* the other curves shift fabric colours away from the swatch */ gl.toneMappingExposure = 1.05; gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); use3D.setState({ failed: true, ready: false }); }); }}
           onPointerMissed={() => use3D.setState({ selected: null })}>
           <Studio low={low} />
           <Rig />
+          <Adapt dpr={dpr} />
           <Suspense fallback={null}>
             <Jacket s={s} inside={inside} low={low}>{(meshes) => <Patches s={s} meshes={meshes} low={low} selected={selected} />}</Jacket>
           </Suspense>

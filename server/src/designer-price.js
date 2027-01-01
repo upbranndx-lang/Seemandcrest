@@ -40,8 +40,10 @@ const Placement = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('name'), ...where, name: z.object({ text: text(22), font, fill: hex, stroke: hex, appearance: look, scale, outline: z.number().min(0).max(200).optional() }) }),
   z.object({ mode: z.literal('letters'), ...where, letters: z.object({ text: text(3), font, treatment: look, appearance: look, fill: hex, border: hex, outer: hex, scale }) }),
   z.object({ mode: z.literal('symbol'), ...where, symbol: z.object({ type: look, id: look, c1: hex, c2: hex, c3: hex, t1: z.string().max(14), t2: z.string().max(4), scale: scale.optional() }) }),
-  z.object({ mode: z.literal('upload'), ...where, upload: z.object({ art: z.literal(true), bg: z.boolean(), scale }) }),
+  z.object({ mode: z.literal('upload'), ...where, upload: z.object({ art: z.literal(true), bg: z.boolean(), scale, file: z.number().int().min(0).max(19).optional() }) }),
 ]);
+
+export const Artwork = z.string().max(700_000).regex(/^data:image\/png;base64,iVBORw0KGgo[\w+/=]+$/); // a PNG, nothing else
 
 export const DesignerItem = z.object({
   name: z.string().max(200),

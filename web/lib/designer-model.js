@@ -119,7 +119,8 @@ const FILTERS = [
 ];
 
 /* ---------- helpers ---------- */
-const clone = (o) => JSON.parse(JSON.stringify(o));
+// shares strings, so 80 undo steps do not hold 80 copies of an uploaded picture
+const clone = (o) => (Array.isArray(o) ? o.map(clone) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, clone(v)])) : o);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const R1 = (n) => Math.round(n * 10) / 10;
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -762,7 +763,7 @@ function spec(s) {
   return L.join('\n');
 }
 
-// what an order sends: only the placements in use; artwork files stay out, so `art` marks that one is expected
+// what an order sends: only the placements in use; `art` marks an uploaded picture, orderBody adds the picture itself
 function orderItem(s) {
   const { grade, detail, d, ...o } = clone(s);
   o.d = {};
@@ -770,4 +771,25 @@ function orderItem(s) {
   return o;
 }
 
-export { CN, cname, HEX, SPOT, KNIT_BANDS, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, sleeveOf, symSVG, shade, lum, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price, describe, VB, jacketSVG, orderItem, swatchSVG, symURL, spec };
+function orderBody(list) {
+  const artwork = [];
+  const designs = list.map((s) => {
+    const o = orderItem(s);
+    for (const k in o.d) {
+      const img = s.d[k].upload.img;
+      if (o.d[k].mode !== 'upload' || !img) continue;
+      if (!artwork.includes(img)) artwork.push(img);
+      o.d[k].upload.file = artwork.indexOf(img);
+    }
+    return o;
+  });
+  return { designs, artwork };
+}
+// an order's design with its pictures put back, for /admin
+function withArtwork(item, artwork = []) {
+  const o = clone(item);
+  for (const k in o.d) if (o.d[k]?.upload) o.d[k].upload.img = artwork[o.d[k].upload.file] || '';
+  return merge(o);
+}
+
+export { orderBody, withArtwork, CN, cname, HEX, SPOT, KNIT_BANDS, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, sleeveOf, symSVG, shade, lum, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price, describe, VB, jacketSVG, orderItem, swatchSVG, symURL, spec };

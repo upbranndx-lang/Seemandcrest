@@ -1,7 +1,8 @@
 // Turns a placement (name, letters, symbol or uploaded art) into fabric: a colour map plus a normal map of real chenille loops, felt and thread.
 import * as THREE from 'three';
 import { FONT, SPOT, active, symSVG } from '../designer-model';
-import { SURFACES, texturePath } from './materials';
+import { SURFACES } from './materials';
+import { texturePath } from './store';
 
 const KIND = { chenille: '#f00', felt: '#0f0', thread: '#00f' };
 const loadImage = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
@@ -108,14 +109,14 @@ export async function makeArtwork(pl, place, low) {
   for (const [step, len, lines, next] of [[1, W, H, W], [W, H, W, 1], [1, W, H, W], [W, H, W, 1]]) {
     const o = new Float32Array(h.length);
     for (let l = 0; l < lines; l++) {
-      const s = l * next, get = (i) => h[s + Math.min(len - 1, Math.max(0, i)) * step];
-      let sum = 0;
-      for (let i = -rad; i <= rad; i++) sum += get(i);
-      for (let i = 0; i < len; i++) { o[s + i * step] = sum / (2 * rad + 1); sum += get(i + rad + 1) - get(i - rad); }
+      const s = l * next, end = len - 1;
+      let sum = h[s] * (rad + 1);
+      for (let i = 1; i <= rad; i++) sum += h[s + Math.min(end, i) * step];
+      for (let i = 0; i < len; i++) { const a = i + rad + 1, b = i - rad; o[s + i * step] = sum / (2 * rad + 1); sum += h[s + (a < end ? a : end) * step] - h[s + (b > 0 ? b : 0) * step]; }
     }
     h = o;
   }
-  const slope = 0.0016 * px * 0.5, at = (x, y) => ((((y % 512) + 512) % 512 | 0) * 512 + (((x % 512) + 512) % 512 | 0)) * 4;
+  const slope = 0.0016 * px * 0.5, at = (x, y) => ((Math.floor(y) & 511) * 512 + (Math.floor(x) & 511)) * 4;
   const fc = 512 / (SURFACES.Chenille.tile * px), ff = 512 / (SURFACES.Felt.tile * px), ft = 512 / (SURFACES.Thread.tile * px), C = Math.cos(0.9), S = Math.sin(0.9);
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
     const o = i * 4, R = a[o], G = a[o + 1], B = a[o + 2];
