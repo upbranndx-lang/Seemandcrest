@@ -18,7 +18,8 @@ function StudioJackets({ empty }) {
       <h2 id="studio-cart">Your custom jackets</h2>
       <ul className="cart-list">
         {list.map((it, i) => (
-          <li key={i} style={{ gridTemplateColumns: '1fr' }}>
+          <li key={i} style={it.img ? undefined : { gridTemplateColumns: '1fr' }}>
+            {/^data:image\//.test(it.img || '') && <img src={it.img} alt="" style={{ objectFit: 'contain' }} />}
             <div>
               <h3>{it.s.name}</h3>
               <p>{it.s.body} · {it.s.size === 'Custom' ? 'custom fit' : `size ${it.s.size}`} · ${it.price}</p>

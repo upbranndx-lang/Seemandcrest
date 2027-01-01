@@ -2,8 +2,9 @@
 import { useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { initDesigner } from '../lib/designer';
+import { use3D } from '../lib/jacket3d/store';
 
-const Jacket3D = dynamic(() => import('./Jacket3D'), { ssr: false }); // three.js stays out of every other page
+const Jacket3D = dynamic(() => import('./Jacket3D').catch(() => { use3D.setState({ failed: true }); return () => null; }), { ssr: false }); // three.js stays out of every other page
 
 // Imperative designer (lib/designer.js) mounted on the markup below.
 export default function VarsityDesigner() {
@@ -17,6 +18,7 @@ export default function VarsityDesigner() {
       <div id="stage">
         <div id="modelWrap" className="full">
           <div id="modelInner"><div id="figs"></div><div id="scan"></div><div id="hotspots"></div></div>
+          <div id="wait" aria-hidden="true"></div>
           <Jacket3D />
         </div>
 

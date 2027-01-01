@@ -6,9 +6,10 @@ export const use3D = create(() => ({
   view: 'front', // front, left, back, right or inside
   selected: null, // placement being edited
   ready: false, // the 3D jacket is on screen
+  job: null, // { id, s, done(picture) }: another design to photograph
   failed: false, // no WebGL or a file did not load: the drawing stays
 }));
-// set by components/Jacket3D.jsx: go(view), zoom(), reset(), snapshot(); by lib/designer.js: select(place), move(place, change)
+// set by components/Jacket3D.jsx: go(view), zoom(), reset(), snapshot(), picture(); by lib/designer.js: select(place), move(place, change)
 export const bridge = { viewer: null, designer: null };
 
 // Phones and weak graphics chips get 256 px maps and skip the extra light layers.

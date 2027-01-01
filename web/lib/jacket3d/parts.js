@@ -3,7 +3,7 @@ import { KNIT_BANDS, shade, lum, trimColor, trimMaterial, sleeveOf } from '../de
 
 const stitch = (hex) => shade(hex, lum(hex) > 0.55 ? -38 : 34);
 
-export function jacketParts(s, inside = false) {
+export function jacketParts(s) {
   const c = s.c, out = [], rag = s.sleeveStyle === 'Raglan', zip = s.closure === 'Zipper' && !s.flap;
   const add = (group, names, surface, color, extra) => names.split(' ').forEach((name) => out.push({ group, name, surface, color, ...extra }));
   const thread = (group, names, on) => add(group, names, 'Cord', stitch(on));
@@ -88,6 +88,6 @@ export function jacketParts(s, inside = false) {
   if (s.shoulderPiping) add(rag ? 'raglan' : 'trims', rag ? both('piping_raglan') : 'piping_shoulder', 'Cord', c.piping);
   if (s.sleeveStripe) { add('trims', 'sleeve_stripe_L', L.mat, c.stripe); add('trims', 'sleeve_stripe_R', R.mat, c.stripe); }
 
-  return inside ? out.filter((p) => !/front|^button|placket|pocket|flap|cords|zip_t|zip_s|shirt_out|hem|shoulder|inserts/.test(p.name)) : out;
+  return out;
 }
 export const partGroups = (s) => [...new Set(jacketParts(s).map((p) => p.group))];

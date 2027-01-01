@@ -154,7 +154,7 @@ export default function Order() {
               <ul>
                 {designs.map((it, i) => (
                   <li key={i}>
-                    <div className="lab-thumb" dangerouslySetInnerHTML={{ __html: jacketSVG(it.s) }} />
+                    {it.img ? <div className="lab-thumb"><img src={it.img} alt="" /></div> : <div className="lab-thumb" dangerouslySetInnerHTML={{ __html: jacketSVG(it.s) }} />}
                     <div>
                       <strong>{it.s.name}</strong>
                       <p>{it.s.body} · {it.s.size === 'Custom' ? 'custom fit' : `size ${it.s.size}`}</p>

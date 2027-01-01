@@ -4,14 +4,14 @@
 .lab-order :is(input, textarea) { scroll-margin-top: 160px; } /* clears the sticky menu */
 .lab h2 { font-size: clamp(26px, 3.2vw, 38px); line-height: 1.12; text-wrap: balance; }
 
-/* Jacket colours behind the glass; the site's own wash is too pale for the panels to show. */
+/* The studio's warm backdrop carries on behind the glass. */
 .home-glass:has(.lab) .wash {
   background:
-    radial-gradient(46vw 60vh at 4% 24%, rgba(38, 74, 158, 0.78), transparent 72%),
-    radial-gradient(40vw 52vh at 100% 6%, rgba(226, 164, 52, 0.62), transparent 72%),
-    radial-gradient(50vw 60vh at 96% 92%, rgba(28, 56, 128, 0.72), transparent 72%),
-    radial-gradient(36vw 46vh at 26% 104%, rgba(226, 164, 52, 0.5), transparent 72%),
-    #dfe6f0;
+    radial-gradient(46vw 60vh at 4% 24%, rgba(178, 152, 122, 0.55), transparent 72%),
+    radial-gradient(40vw 52vh at 100% 6%, rgba(214, 190, 158, 0.7), transparent 72%),
+    radial-gradient(50vw 60vh at 96% 92%, rgba(160, 134, 106, 0.5), transparent 72%),
+    radial-gradient(36vw 46vh at 26% 104%, rgba(232, 214, 190, 0.8), transparent 72%),
+    #e6ddd1;
 }
 .lab-glass {
   --ink-2: #35312b;
@@ -76,7 +76,9 @@
 .lab-sum li { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 14px; }
 .lab-sum li + li { padding-top: 16px; border-top: 1px solid var(--line); }
 .lab-sum li strong { overflow-wrap: anywhere; }
-.lab-thumb { height: 130px; padding: 8px; border-radius: 16px; background: linear-gradient(#eef1f5, #c3cad4); }
+.lab-thumb { height: 130px; padding: 8px; border-radius: 16px; background: linear-gradient(#f6f1ea, #d8ccbd); }
+.lab-thumb:has(img) { height: 104px; padding: 5px; }
+.lab-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .lab-thumb svg { width: 100%; height: 100%; }
 .lab-sum summary { width: fit-content; padding: 6px 0; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .lab-sum details p { padding-bottom: 6px; font-size: 13px; }

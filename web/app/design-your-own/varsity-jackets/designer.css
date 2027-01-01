@@ -19,9 +19,9 @@
 #vd#vd svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #vd#vd .glass{background:var(--glass);border:1px solid rgba(255,255,255,.85);border-radius:20px;box-shadow:0 18px 40px -24px rgba(16,26,58,.5)}
 
-/* backdrop: the site's blue and gold, with a soft light behind the jacket */
+/* backdrop: a warm photo studio, a lit wall that rolls into the floor */
 #vd#vd #scene,#vd#vd #scene>div{position:absolute;inset:0}
-#vd#vd #grade{background:radial-gradient(38% 52% at 47% 44%,rgba(243,246,251,.95),rgba(214,222,237,.55) 55%,transparent 100%),radial-gradient(60% 90% at 0% 20%,#6f88c9,transparent 72%),radial-gradient(50% 80% at 100% 0%,#e5b860,transparent 70%),radial-gradient(50% 70% at 100% 100%,#7d92cc,transparent 72%),#c8d1e3}
+#vd#vd #grade{background:radial-gradient(44% 50% at 48% 40%,#fffdf9 0,rgba(255,252,246,.55) 50%,transparent 100%),radial-gradient(30% 7% at 48% 91%,rgba(70,54,38,.26),transparent 100%),linear-gradient(180deg,transparent 76%,rgba(255,250,242,.5) 84%,rgba(206,190,170,.5) 100%),linear-gradient(180deg,#d9cfc2 0,#e6ddd1 60%,#d3c6b5 79%,#dfd4c6 84%,#cdbfad 100%)}
 #vd#vd #tint{mix-blend-mode:soft-light}
 
 /* stage: navigation, jacket, options */
@@ -80,13 +80,17 @@
 #vd#vd #ctrl .cb svg{width:18px!important;height:18px!important}
 #vd#vd #ctrl .cb:hover:not(:disabled){background:#fff}
 #vd#vd #ctrl .cb:disabled{opacity:.38;cursor:default}
-#vd#vd.d3 #view{display:none}
+#vd#vd:not(.flat) #view{display:none}
 #vd#vd #zoom{min-width:86px!important}
 #vd#vd .v3{position:absolute;inset:0;opacity:0;transition:opacity .4s}
 #vd#vd.d3 .v3,#vd#vd .v3:has(.v3load){opacity:1}
 #vd#vd .v3 canvas{display:block;cursor:grab}
 #vd#vd .v3 canvas:active{cursor:grabbing}
-#vd#vd.d3 #modelInner{display:none}
+#vd#vd:not(.flat) #modelInner{display:none}
+/* until the 3D jacket is ready: its own outline, never another jacket */
+#vd#vd #wait{position:absolute;inset:11% 6% 13%;background:linear-gradient(100deg,rgba(74,60,44,.13) 35%,rgba(255,255,255,.5) 50%,rgba(74,60,44,.13) 65%) 100% 0/300% 100%;-webkit-mask:url(/3d/jacket-shape.webp) center/contain no-repeat;mask:url(/3d/jacket-shape.webp) center/contain no-repeat;animation:vd-wait 1.6s linear infinite;transition:opacity .4s;pointer-events:none}
+#vd#vd.d3 #wait,#vd#vd.flat #wait{opacity:0;animation:none}
+@keyframes vd-wait{to{background-position:0 0}}
 #vd#vd .v3load{position:absolute;left:50%;bottom:26px;width:220px;margin-left:-110px;padding:10px 14px;border-radius:14px;background:#fff;text-align:center;font-size:13px;overflow:hidden}
 #vd#vd .v3load i{position:absolute;left:0;bottom:0;height:3px;background:#1a4096;transition:width .3s}
 #vd#vd .v3bar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:25px;background:rgba(255,255,255,.78);box-shadow:0 14px 30px -18px rgba(16,26,58,.6)}
@@ -236,7 +240,7 @@
 #vd#vd #cartP .ob{width:100%}
 #vd#vd .cl{overflow-y:auto;display:flex;flex-direction:column;gap:8px;max-height:340px}
 #vd#vd .ci{display:flex;gap:12px;align-items:center;padding:8px;border-radius:14px;background:#fff}
-#vd#vd .ci .th2{width:52px;height:62px;border-radius:10px;background:#e9edf5 center/contain no-repeat;flex:none}
+#vd#vd .ci .th2{width:80px;height:72px;border-radius:10px;background:#f1ebe3 center/contain no-repeat;flex:none}
 #vd#vd .ci .tx{flex:1;font-size:14px;min-width:0}
 #vd#vd .ci .tx small{display:block;color:var(--ink-3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vd#vd .ci .x{width:44px;height:44px;border-radius:50%;font-size:20px;flex:none}

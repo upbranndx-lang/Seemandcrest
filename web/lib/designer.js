@@ -106,10 +106,10 @@ function setBadge(id, n, bump = true) {
 const FLAT = { left: 'front', right: 'front' }; // the drawing has no side views
 let tok = 0;
 function restartScan() { scan.classList.remove('go'); void scan.offsetWidth; scan.classList.add('go'); }
-const in3D = () => use3D.getState().ready;
+const in3D = () => use3D.getState().ready, flat = () => use3D.getState().failed;
 function showJacket(anim = true) {
   use3D.setState({ s: clone(S) });
-  if (in3D()) return; // the 3D jacket has taken over from the drawing
+  if (!flat()) return; // the drawing is only for browsers that cannot show the 3D jacket
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) anim = false; // the store's CSS disables animations, so animationend would never fire
   ++tok;
   const f = document.createElement('div');
@@ -143,12 +143,54 @@ hot.addEventListener('click', (e) => {
 });
 
 /* the small drawing beside the name */
+/* Pictures of designs, taken from the 3D jacket. Kept per look on this device, so a design keeps its picture wherever it is listed. */
+const SHOTS = 'sc-varsity-shots-v1';
+let PICS = {}, job = null, lastPic = null;
+try { PICS = JSON.parse(localStorage.getItem(SHOTS)) || {}; } catch (e) { /* none yet */ }
+const isPic = (p) => /^data:image\/(webp|png);base64,[\w+/=]+$/.test(p || '');
+function picKey(s) { // everything that shows on the jacket, as a short hash
+  const { name, size, unit, custom, note, grade, detail, ...o } = s, t = JSON.stringify(o);
+  let a = 5381, b = 52711;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) ^ c; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+const favDesigns = () => FAVS.map((k) => merge(JSON.parse(k)));
+const picOf = (s) => { const p = s.pic || PICS[picKey(s)]; return p || (flat() ? svgURL(jacketSVG(s, 'front')) : ''); };
+const picCSS = (s) => { const p = picOf(s); return p ? `background-image:url('${p}')` : ''; };
+function keepPic(key, p) {
+  if (!isPic(p)) return;
+  PICS[key] = p;
+  let hit = false;
+  for (const it of CART) if (!it.img && picKey(it.s) === key) { it.img = p; hit = true; }
+  if (hit) { store.set({ designs: [...CART] }); persist(); }
+  savePics();
+}
+function savePics() {
+  const used = new Set([...LIB, ...favDesigns()].map(picKey));
+  for (const k in PICS) if (!used.has(k) && k !== lastPic) delete PICS[k];
+  try { localStorage.setItem(SHOTS, JSON.stringify(PICS)); } catch (e) { /* storage is full: they are taken again next time */ }
+}
+// the jacket on show, as it is now
+function shoot() {
+  const k = picKey(S);
+  if (in3D() && !PICS[k]) { lastPic = k; keepPic(k, bridge.viewer?.picture()); }
+  return picOf(S);
+}
+// designs without a picture (saved before pictures existed, or opened from another tab) get one, one at a time
+function fillPics() {
+  if (job || !in3D()) return;
+  const s = [...CART.filter((it) => !it.img).map((it) => it.s), ...LIB, ...favDesigns()].find((x) => !PICS[picKey(x)] && !fillPics.bad.has(picKey(x)));
+  if (!s) return;
+  const key = picKey(s);
+  job = { id: key, s: clone(s), done(p) { job = null; use3D.setState({ job: null }); if (isPic(p)) keepPic(key, p); else fillPics.bad.add(key); renderLib(); if (cartP.classList.contains('open')) renderCart(); fillPics(); } };
+  use3D.setState({ job });
+}
+fillPics.bad = new Set();
 let miniT;
 function updMinis() {
   clearTimeout(miniT);
-  miniT = setTimeout(() => {
-    $('#ava').style.backgroundImage = `url("${svgURL(jacketSVG(S, 'front'))}")`;
-  }, 140);
+  if (phone && !flat()) return; // no room for it there
+  miniT = setTimeout(() => { if (root.querySelector('.v3:active')) { updMinis(); return; } /* not in the middle of a drag */ const p = shoot(); if (p) $('#ava').style.backgroundImage = `url("${p}")`; }, 900); // after the change itself is on screen
 }
 function refreshMeta() {
   const pr = price();
@@ -237,7 +279,7 @@ function load() {
       if (j.S) S = merge(j.S);
       LIB = (j.lib || []).map(merge);
       FAVS = Array.isArray(j.favs) ? j.favs : [];
-      CART = (Array.isArray(j.cart) ? j.cart : []).map((it) => ({ s: merge(it.s), price: it.price }));
+      CART = (Array.isArray(j.cart) ? j.cart : []).map((it) => ({ s: merge(it.s), price: it.price, ...(isPic(it.img) && { img: it.img }) }));
     }
   } catch (e) { /* corrupt storage: start fresh */ }
   const m = location.hash.match(/#d=([^&]+)/);
@@ -322,12 +364,14 @@ bridge.designer = {
   },
   moved: () => renderView(),
 };
-let was3D = false;
+let was3D = false, wasFlat = false;
 const off3D = use3D.subscribe((o) => {
-  if (o.ready === was3D) return;
+  if (o.ready === was3D && o.failed === wasFlat) return;
   was3D = o.ready;
+  wasFlat = o.failed;
   root.classList.toggle('d3', was3D);
-  if (was3D) { figs.innerHTML = ''; hot.innerHTML = ''; modelWrap.className = 'full'; } else { if (!views().includes(camView)) camView = 'front'; showJacket(false); }
+  root.classList.toggle('flat', wasFlat);
+  if (was3D) { modelWrap.className = 'full'; updMinis(); setTimeout(fillPics, 1500); } else if (wasFlat) { if (!views().includes(camView)) setView('front'); showJacket(false); updMinis(); renderLib(); }
 });
 /* ---------- phone: the options sheet ---------- */
 function setSheet(to) { for (const k of ['min', 'half', 'full']) root.classList.toggle('sheet-' + k, k === to); }
@@ -811,7 +855,7 @@ function applyGrade() {
 $('#b-heart').onclick = () => {
   const k = dKey(), i = FAVS.indexOf(k);
   if (i >= 0) { FAVS.splice(i, 1); toast('Removed from favourites'); }
-  else { FAVS.push(k); if (FAVS.length > 40) FAVS.shift(); toast('Added to favourites'); }
+  else { shoot(); FAVS.push(k); if (FAVS.length > 40) FAVS.shift(); toast('Added to favourites'); }
   setBadge('heart', FAVS.length);
   refreshMeta();
   renderLib();
@@ -822,9 +866,9 @@ $('#b-heart').onclick = () => {
 const libEl = $('#lib'), libRow = $('#libRow'), bagBtn = $('#b-bag'), saveBtn = $('#saveBtn');
 let libTab = 'looks';
 // a favourite is stored as the design itself, so it can be opened again
-const LISTS = { looks: ['Ready designs', () => LOOKS.map(lookDesign)], saved: ['Saved', () => LIB], favs: ['Favourites', () => FAVS.map((k) => { const s = merge(JSON.parse(k)); return { ...s, name: s.name || `${cname(s.c.body)} ${SHORT[s.body]}` }; })] };
+const LISTS = { looks: ['Ready designs', () => LOOKS.map((l, i) => ({ ...lookDesign(l), pic: `/3d/looks/${i + 1}.webp` }))], saved: ['Saved', () => LIB], favs: ['Favourites', () => FAVS.map((k) => { const s = merge(JSON.parse(k)); return { ...s, name: s.name || `${cname(s.c.body)} ${SHORT[s.body]}` }; })] };
 function openLib(o) { libEl.classList.toggle('open', o); if (o) renderLib(); }
-bagBtn.onclick = () => openLib(!libEl.classList.contains('open'));
+bagBtn.onclick = () => { fillPics(); openLib(!libEl.classList.contains('open')); };
 $('#libX').onclick = () => openLib(false);
 $('#libTabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { libTab = b.dataset.l; renderLib(); libRow.scrollTop = 0; } };
 const EMPTY = { saved: 'Save a design and it stays here, on this device.', favs: 'Tap the heart to keep a design here.' };
@@ -833,7 +877,7 @@ function renderLib() {
   if (!libEl.classList.contains('open')) return; // the drawings are made when someone looks
   const n = { looks: LOOKS.length, saved: LIB.length, favs: FAVS.length };
   $('#libTabs').innerHTML = Object.entries(LISTS).map(([k, [l]]) => `<button type="button" data-l="${k}" class="${k === libTab ? 'on' : ''}" aria-pressed="${k === libTab}">${l}<i>${n[k]}</i></button>`).join('');
-  libRow.innerHTML = LISTS[libTab][1]().map((s, i) => `<div class="ls"><button type="button" data-i="${i}" title="${esc(s.name)}"><span style="background-image:url('${svgURL(jacketSVG(s, 'front'))}')"></span><b>${esc(s.name)}</b><small>${money(price(s).total)}</small></button>${libTab === 'looks' ? '' : `<button type="button" class="x" data-del="${i}" aria-label="Remove ${esc(s.name)}">×</button>`}</div>`).join('') || `<div class="lempty">${EMPTY[libTab]}</div>`;
+  libRow.innerHTML = LISTS[libTab][1]().map((s, i) => `<div class="ls"><button type="button" data-i="${i}" title="${esc(s.name)}"><span style="${picCSS(s)}"></span><b>${esc(s.name)}</b><small>${money(price(s).total)}</small></button>${libTab === 'looks' ? '' : `<button type="button" class="x" data-del="${i}" aria-label="Remove ${esc(s.name)}">×</button>`}</div>`).join('') || `<div class="lempty">${EMPTY[libTab]}</div>`;
 }
 libRow.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -848,7 +892,7 @@ libRow.addEventListener('click', (e) => {
     toast(libTab === 'saved' ? 'Removed from saved designs' : 'Removed from favourites');
     return;
   }
-  const pickd = clone(LISTS[libTab][1]()[i]), keep = { size: S.size, unit: S.unit, custom: S.custom, note: S.note, grade: S.grade, detail: S.detail };
+  const { pic, ...pickd } = clone(LISTS[libTab][1]()[i]), keep = { size: S.size, unit: S.unit, custom: S.custom, note: S.note, grade: S.grade, detail: S.detail };
   applySnap(libTab === 'saved' ? pickd : { ...pickd, ...keep, name: pickd.name || S.name }); // a ready design keeps the size already chosen
   commit();
   if (phone) openLib(false);
@@ -859,7 +903,7 @@ function flyTo(x1, y1, w1, h1, done) {
   const h0 = mr.height * 0.86, w0 = h0 * 0.8, x0 = mr.left - sr.left + (mr.width - w0) / 2, y0 = mr.top - sr.top;
   const fl = document.createElement('div');
   fl.className = 'flyer';
-  fl.style.cssText = `left:${x0}px;top:${y0}px;width:${w0}px;height:${h0}px;background-image:url("${svgURL(jacketSVG(S, 'front'))}")`;
+  fl.style.cssText = `left:${x0}px;top:${y0}px;width:${w0}px;height:${h0}px;background-image:url("${shoot()}")`;
   stage.appendChild(fl);
   void fl.offsetWidth;
   requestAnimationFrame(() => { Object.assign(fl.style, { left: x1 + 'px', top: y1 + 'px', width: w1 + 'px', height: h1 + 'px' }); });
@@ -877,14 +921,14 @@ saveBtn.onclick = () => saveToLib();
 const cartP = $('#cartP');
 function renderCart() {
   const tot = CART.reduce((a, i) => a + i.price, 0);
-  $('#cartList').innerHTML = CART.length ? CART.map((it, i) => `<div class="ci"><span class="th2" style="background-image:url('${svgURL(jacketSVG(merge(it.s), 'front'))}')"></span><div class="tx">${esc(it.s.name)} · <b>${money(it.price)}</b><small>${esc(it.s.body)} · ${it.s.size === 'Custom' ? 'custom fit' : 'size ' + esc(it.s.size)}</small></div><button class="x" data-ci="${i}" aria-label="Remove">×</button></div>`).join('') : '<div class="lempty" style="padding:8px 0 4px">Your cart is empty. Pick a size in the Size tab, then add your jacket.</div>';
+  $('#cartList').innerHTML = CART.length ? CART.map((it, i) => `<div class="ci"><span class="th2" style="${it.img ? `background-image:url('${it.img}')` : picCSS(it.s)}"></span><div class="tx">${esc(it.s.name)} · <b>${money(it.price)}</b><small>${esc(it.s.body)} · ${it.s.size === 'Custom' ? 'custom fit' : 'size ' + esc(it.s.size)}</small></div><button class="x" data-ci="${i}" aria-label="Remove">×</button></div>`).join('') : '<div class="lempty" style="padding:8px 0 4px">Your cart is empty. Pick a size in the Size tab, then add your jacket.</div>';
   $('#cartTot').textContent = money(tot);
   $('#cartNote').textContent = `${CART.length} jacket${CART.length === 1 ? '' : 's'}`;
   $('#checkout').disabled = !CART.length;
   $('#checkout').style.opacity = CART.length ? 1 : 0.4;
   setBadge('cart', CART.length, false);
 }
-$('#b-cart').onclick = (e) => { e.stopPropagation(); renderCart(); cartP.classList.toggle('open'); $('#more').classList.remove('open'); };
+$('#b-cart').onclick = (e) => { e.stopPropagation(); renderCart(); fillPics(); cartP.classList.toggle('open'); $('#more').classList.remove('open'); };
 $('#cartList').addEventListener('click', (e) => { const b = e.target.closest('[data-ci]'); if (!b) return; CART.splice(+b.dataset.ci, 1); renderCart(); persist(); toast('Removed from cart'); });
 $('#checkout').onclick = () => { cartP.classList.remove('open'); go('order'); };
 store.api = {
@@ -895,7 +939,7 @@ store.api = {
   removeDesigns(items) { CART = CART.filter((it) => !items.includes(it)); renderCart(); persist(); },
 };
 function addToCart() {
-  const it = { s: clone(S), price: price().total };
+  const img = shoot(), it = { s: clone(S), price: price().total, ...(isPic(img) && { img }) };
   const cart = $('#b-cart'), sr = stage.getBoundingClientRect(), r = cart.getBoundingClientRect();
   flyTo(r.left - sr.left, r.top - sr.top, r.width, r.height, () => {
     CART.push(it);
@@ -937,6 +981,7 @@ async function fontCSS(fams) {
   } catch (e) { return ''; }
 }
 async function exportPNG() {
+  if (!in3D() && !flat()) { toast('The 3D jacket is still loading. Try again in a moment.'); return; }
   toast('Preparing your image…', 4000);
   if (in3D()) { savePicture(bridge.viewer.snapshot(1200, 1500), camView); return; }
   const v = camView === 'inside' ? 'inside' : camView;
@@ -1067,5 +1112,5 @@ if (build && !location.hash.startsWith('#d=')) {
   history.replaceState(null, '', location.pathname); // a reload keeps the customer's edits
 }
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => showJacket(false));
-return () => { ac.abort(); seen.disconnect(); document.body.classList.remove('in-studio'); off3D(); store.api = null; bridge.designer = null; };
+return () => { ac.abort(); seen.disconnect(); document.body.classList.remove('in-studio'); clearTimeout(miniT); off3D(); use3D.setState({ job: null }); store.api = null; bridge.designer = null; };
 }

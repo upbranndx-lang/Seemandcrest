@@ -52,6 +52,10 @@ One UV unit is 2 m of cloth on every mesh, so a texture has the same real-world 
 
 13 texture sets, each with a colour variation map (`-c`), a normal map (`-n`) and an AO/roughness map (`-orm`), at 512 px, and at 256 px in `tex/low` for phones and weaker computers. The colour maps are neutral, so any HEX colour can be applied. `SURFACES` in `web/lib/jacket3d/materials.js` holds the real size, relief, sheen, clearcoat and anisotropy of each fabric. Names match the materials in the price list.
 
+## Inside view and pictures
+
+`web/lib/jacket3d/open.js` bends both fronts outwards in the vertex shader for the inside view; the meshes stay as they are. Cart, library and order pictures are photographed from the 3D jacket in the browser (`picture()` in `Jacket3D.jsx`). The eight ready designs have fixed pictures in `web/public/3d/looks/`, numbered like `LOOKS` in `web/lib/looks.js`: take new ones when a ready design changes.
+
 ## Speed
 
 Measured 2027-01-01 with `node web/scripts/bench-designer.mjs <url> [desktop|phone]` on an i7-8665U laptop (Intel UHD 620, 8 GB), old and new production builds in turn, three runs, middle value. "Phone" is a phone-sized page on the same laptop with the processor slowed 2x, not a real phone.

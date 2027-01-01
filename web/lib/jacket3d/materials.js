@@ -1,6 +1,7 @@
 // PBR material library for the 3D jacket. Texture maps come from 3d/make-textures.mjs.
 import * as THREE from 'three';
 import { texturePath } from './store';
+import { opens } from './open';
 
 const ATLAS = 2; // metres of cloth per UV unit, as in 3d/build_jacket.py
 // tex: map set. tile: size of one tile in metres. bump: normal strength. The rest is how the surface answers light.
@@ -59,6 +60,7 @@ function addBands(m) {
     uBandColor: { value: Array.from({ length: MAX_BANDS }, () => new THREE.Color()) },
   };
   m.onBeforeCompile = (sh) => {
+    opens(sh);
     Object.assign(sh.uniforms, m.userData.bands);
     sh.vertexShader = 'attribute float _band;\nvarying float vBand;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBand = _band;');
     sh.fragmentShader = `varying float vBand;\nuniform vec2 uBands[${MAX_BANDS}];\nuniform vec3 uBandColor[${MAX_BANDS}];\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -74,7 +76,7 @@ function addBands(m) {
 
 export function createMaterial(banded = false) {
   const m = new THREE.MeshPhysicalMaterial({ side: THREE.FrontSide });
-  if (banded) addBands(m);
+  if (banded) addBands(m); else { m.onBeforeCompile = opens; m.customProgramCacheKey = () => 'opens'; }
   return m;
 }
 

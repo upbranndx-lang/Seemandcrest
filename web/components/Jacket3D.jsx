@@ -8,6 +8,7 @@ import { bridge, lowTier, use3D } from '../lib/jacket3d/store';
 import { applySurface, createMaterial, loadSurface } from '../lib/jacket3d/materials';
 import { jacketParts } from '../lib/jacket3d/parts';
 import { artKey, artScale, makeArtwork } from '../lib/jacket3d/artwork';
+import { OPEN, addSides, openDepth, opens } from '../lib/jacket3d/open';
 import { chartMeshes, patchFrame, patchGeometry, sampler, uvToChart } from '../lib/jacket3d/surface';
 
 const file = (group) => (group === 'jacket' ? '/3d/jacket.glb' : `/3d/opt-${group}.glb`);
@@ -21,7 +22,7 @@ function useRedraw() {
 }
 
 function Part({ node, part, detail, low, onDressed }) {
-  const { surface, color, banded = false, bands, ao } = part, redraw = useRedraw();
+  const { surface, color, banded = false, bands, ao } = part, redraw = useRedraw(), geometry = addSides(part.name, node.geometry, node);
   const mesh = useRef(null), material = useMemo(() => createMaterial(banded), [banded]);
   useEffect(() => () => material.dispose(), [material]);
   const key = JSON.stringify(bands);
@@ -38,11 +39,12 @@ function Part({ node, part, detail, low, onDressed }) {
     if (wait) wait.then(dress, dress); else dress(); // until its maps are here, a part keeps its old fabric
     return () => { live = false; };
   }, [material, surface, color, key, ao, detail, low, redraw]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <mesh ref={mesh} name={part.name} geometry={node.geometry} material={material} position={node.position} quaternion={node.quaternion} scale={node.scale} visible={false} castShadow={!/stitching|lining/.test(part.name)} receiveShadow />;
+  return <mesh ref={mesh} name={part.name} geometry={geometry} material={material} customDepthMaterial={openDepth} position={node.position} quaternion={node.quaternion} scale={node.scale} visible={false} castShadow={!/stitching|lining/.test(part.name)} receiveShadow />;
 }
 
-function Jacket({ s, inside, low, children }) {
-  const parts = jacketParts(s, inside), groups = [...new Set(parts.map((p) => p.group))];
+// The jacket on show. With `onReady` it is a hidden second one, dressed only to take a picture of another design.
+function Jacket({ s, low, onReady, children }) {
+  const parts = jacketParts(s), groups = [...new Set(parts.map((p) => p.group))];
   const files = useGLTF(groups.map(file), false, true), root = useRef(null), redraw = useRedraw(), { gl, scene, camera } = useThree();
   const nodes = Object.assign({}, ...files.map((f) => f.nodes)), [meshes, setMeshes] = useState([]);
   const names = parts.filter((p) => nodes[p.name]).map((p) => p.name), sign = names.join(), dressed = useRef(new Set()), shown = useRef(false);
@@ -51,23 +53,24 @@ function Jacket({ s, inside, low, children }) {
     if (shown.current || !sign.split(',').every((n) => dressed.current.has(n))) return;
     shown.current = true;
     // the graphics driver builds the fabrics in the background; drawing them straight away froze the page for a second
-    const show = () => { if (!root.current) return; root.current.visible = true; redraw(); use3D.setState({ ready: true }); };
+    const show = () => { if (!root.current) return; root.current.visible = true; if (onReady) { onReady(); return; } redraw(); use3D.setState({ ready: true }); };
     gl.compileAsync(scene, camera).then(show, show);
-  }, [sign, gl, scene, camera, redraw]);
+  }, [sign, gl, scene, camera, redraw, onReady]);
   useLayoutEffect(() => { setMeshes(root.current.children.filter((m) => m.isMesh)); redraw(); }, [sign, redraw]);
   return (
-    <>
-      <group ref={root} visible={shown.current} onDoubleClick={(e) => { e.stopPropagation(); bridge.viewer?.focus(e.point); }} onClick={(e) => { if (e.delta < 5) pickPlace(e, meshes); }}>
+    <group name={onReady ? 'spare' : 'main'} visible={!onReady}>
+      <group ref={root} visible={shown.current} {...(onReady ? {} : { onDoubleClick: (e) => { e.stopPropagation(); bridge.viewer?.focus(e.point); }, onClick: (e) => { if (e.delta < 5) pickPlace(e, meshes); } })}>
         {parts.map((p) => nodes[p.name] && <Part key={p.name + (p.banded ? 'b' : '')} node={nodes[p.name]} part={p} detail={s.detail} low={low} onDressed={onDressed} />)}
       </group>
       {!!meshes.length && children(meshes)}
-    </>
+    </group>
   );
 }
 
 // A click on bare cloth opens the placement nearest to it.
 function pickPlace(e, meshes) {
   e.stopPropagation();
+  if (OPEN.value) return; // the cloth under the pointer is not where the flat pattern says
   const chart = ['front', 'back', 'sleeve_L', 'sleeve_R'].find((c) => chartMeshes(meshes, c).includes(e.object));
   if (!chart || !e.uv) { use3D.setState({ selected: null }); return; }
   const [x, y] = uvToChart(e.uv, chart), gap = ([, p]) => Math.max(Math.abs(p.x - x) / p.w, Math.abs(p.y - y) / p.h);
@@ -75,7 +78,7 @@ function pickPlace(e, meshes) {
   if (gap(best) < 0.75) bridge.designer?.select(best[0]); else use3D.setState({ selected: null });
 }
 
-function Patch({ place, pl, base, meshes, low, selected, onSize }) {
+function Patch({ place, pl, base, meshes, low, selected, still, onSize }) {
   const [art, setArt] = useState(null), key = artKey(pl), redraw = useRedraw();
   const { gl, camera, controls } = useThree(), spot = SPOT[place], scale = artScale(pl);
   useEffect(() => {
@@ -88,13 +91,13 @@ function Patch({ place, pl, base, meshes, low, selected, onSize }) {
 
   const at = useMemo(() => sampler(meshes, spot.on), [meshes, spot]);
   const pose = useMemo(() => art && { x: spot.x + pl.at.x / 100, y: spot.y + pl.at.y / 100, r: pl.at.r, w: art.w * scale, h: art.h * scale, base: 0.0004 + base, thick: art.thick, layers: art.layers }, [art, spot, pl.at.x, pl.at.y, pl.at.r, scale, base]);
-  const geometry = useMemo(() => pose && patchGeometry(at, pose), [at, pose]);
+  const geometry = useMemo(() => pose && addSides('patch', patchGeometry(at, pose), { scale: { x: 1 }, position: { x: 0 } }), [at, pose]);
   const frame = useMemo(() => (pose && selected ? patchFrame(at, { ...pose, base: pose.base + pose.thick }) : []), [at, pose, selected]);
   useEffect(() => { redraw(); return () => geometry?.dispose(); }, [geometry, frame, redraw]);
 
   // Dragging casts a ray at the cloth itself, so the design slides over folds instead of across the screen.
   const drag = (turn) => (e) => {
-    if (e.button) return;
+    if (e.button || OPEN.value) return;
     e.stopPropagation();
     bridge.designer?.select(place);
     const cloth = chartMeshes(meshes, spot.on), ray = new THREE.Raycaster(), box = gl.domElement.getBoundingClientRect();
@@ -129,9 +132,9 @@ function Patch({ place, pl, base, meshes, low, selected, onSize }) {
   if (!art || !geometry) return null;
   return (
     <group>
-      <mesh name={'patch_' + place} geometry={geometry} onPointerDown={drag(false)} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => { e.stopPropagation(); bridge.viewer?.focus(e.point); }} castShadow receiveShadow renderOrder={1 + pl.z}
+      <mesh name={'patch_' + place} geometry={geometry} customDepthMaterial={openDepth} {...(still ? { raycast: () => null } : {})} onPointerDown={drag(false)} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => { e.stopPropagation(); bridge.viewer?.focus(e.point); }} castShadow receiveShadow renderOrder={1 + pl.z}
         onPointerOver={() => { gl.domElement.style.cursor = 'move'; }} onPointerOut={() => { gl.domElement.style.cursor = ''; }}>
-        <meshPhysicalMaterial map={art.map} normalMap={art.normalMap} normalScale={[1.1, 1.1]} alphaTest={0.5} alphaToCoverage roughness={art.fuzzy ? 0.95 : 0.55} sheen={low || !art.fuzzy ? 0 : 0.4} sheenRoughness={0.6} specularIntensity={art.fuzzy ? 0.15 : 0.6} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2 - pl.z} />
+        <meshPhysicalMaterial onBeforeCompile={opens} customProgramCacheKey={() => 'opens'} map={art.map} normalMap={art.normalMap} normalScale={[1.1, 1.1]} alphaTest={0.5} alphaToCoverage roughness={art.fuzzy ? 0.95 : 0.55} sheen={low || !art.fuzzy ? 0 : 0.4} sheenRoughness={0.6} specularIntensity={art.fuzzy ? 0.15 : 0.6} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-2 - pl.z} />
       </mesh>
       {frame.length > 1 && (
         <group name="handles">
@@ -147,7 +150,7 @@ function Patch({ place, pl, base, meshes, low, selected, onSize }) {
   );
 }
 
-function Patches({ s, meshes, low, selected }) {
+function Patches({ s, meshes, low, selected, onReady }) {
   const [sizes, setSizes] = useState({});
   const onSize = useCallback((k, v) => setSizes((o) => ({ ...o, [k]: v })), []);
   // lower layers first; a design that overlaps others rests on top of them
@@ -158,7 +161,9 @@ function Patches({ s, meshes, low, selected }) {
     for (const o of stack) if (o.on === me.on && Math.hypot(o.x - me.x, o.y - me.y) < o.r + me.r) me.base = Math.max(me.base, o.base + o.thick);
     stack.push(me);
   }
-  return stack.map((o) => <Patch key={o.k} place={o.k} pl={s.d[o.k]} base={o.base} meshes={meshes} low={low} selected={selected === o.k} onSize={onSize} />);
+  const all = order.every((k) => sizes[k]);
+  useEffect(() => { if (all) onReady?.(); }, [all, onReady]);
+  return stack.map((o) => <Patch key={o.k} place={o.k} pl={s.d[o.k]} base={o.base} meshes={meshes} low={low} selected={selected === o.k} still={!!onReady} onSize={onSize} />);
 }
 
 // Softboxes drawn once into a small reflection map: no picture to download.
@@ -184,8 +189,8 @@ function CameraLight({ low }) {
     const l = light.current, off = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     l.target.position.set(...CENTRE);
     scene.add(l.target);
-    const place = () => {
-      off.copy(camera.position).sub(l.target.position).setY(0).normalize().applyAxisAngle(up, -0.85).multiplyScalar(1.6);
+    const place = (from = camera) => {
+      off.copy(from.position).sub(l.target.position).setY(0).normalize().applyAxisAngle(up, -0.85).multiplyScalar(1.6);
       const x = l.target.position.x + off.x, z = l.target.position.z + off.z;
       if (Math.hypot(l.position.x - x, l.position.z - z) < 0.03) return;
       l.position.set(x, 0.75, z);
@@ -193,11 +198,45 @@ function CameraLight({ low }) {
     };
     l.userData.place = place;
     place();
-    bridge.follow = place;
+    bridge.follow = (from) => place(from);
     return () => { scene.remove(l.target); bridge.follow = null; };
   }, [camera, scene, gl]);
   return <directionalLight ref={light} intensity={2.1} castShadow shadow-mapSize={low ? [512, 512] : [1024, 1024]} shadow-bias={-0.0008} shadow-normalBias={0.012} shadow-radius={5}
     shadow-camera-left={-0.55} shadow-camera-right={0.55} shadow-camera-top={0.55} shadow-camera-bottom={-0.55} shadow-camera-near={0.3} shadow-camera-far={3} />;
+}
+
+// Opens the front in the inside view and closes it in the others.
+function Opener({ open }) {
+  const redraw = useRedraw();
+  useEffect(() => {
+    const from = OPEN.value, to = open ? 1 : 0, t0 = performance.now(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (from === to) return;
+    let id;
+    const step = (now) => {
+      const k = calm ? 1 : Math.min(1, Math.max(0, now - t0) / 750);
+      OPEN.value = from + (to - from) * k * k * (3 - 2 * k);
+      redraw();
+      if (k < 1) id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [open, redraw]);
+  useEffect(() => () => { OPEN.value = 0; }, []);
+  return null;
+}
+
+// Dresses a hidden jacket in another design and photographs it, for cart and library designs that have no picture yet.
+function Spare({ job, low }) {
+  const got = useRef({}), done = useRef(false);
+  const finish = useCallback(() => {
+    if (done.current || !got.current.jacket) return;
+    done.current = true;
+    requestAnimationFrame(() => job.done(bridge.viewer?.picture(true)));
+  }, [job]);
+  const ready = useCallback((k) => { got.current[k] = true; if (got.current.jacket && got.current.patches) finish(); }, [finish]);
+  const jacket = useCallback(() => ready('jacket'), [ready]), patches = useCallback(() => ready('patches'), [ready]);
+  useEffect(() => { const t = setTimeout(() => { if (got.current.jacket) finish(); else if (!done.current) { done.current = true; job.done(null); } }, 12000); return () => clearTimeout(t); }, [job, finish]); // a design that cannot be drawn must not hold up the rest
+  return <Jacket s={job.s} low={low} onReady={jacket}>{(meshes) => <Patches s={job.s} meshes={meshes} low={low} onReady={patches} />}</Jacket>;
 }
 
 // A slow graphics chip gets fewer pixels while the jacket moves and the full picture once it rests.
@@ -240,6 +279,27 @@ function Rig() {
       focus(p) { if (near()) { c.setTarget(...CENTRE, !calm); c.dollyTo(far, !calm); } else { c.setTarget(p.x, p.y, p.z, !calm); c.dollyTo(far * 0.42, !calm); } invalidate(); },
       zoom(on) { c.dollyTo(on ? far * 0.55 : far, !calm); if (!on) c.setTarget(...CENTRE, !calm); invalidate(); },
       step(k) { c.dollyTo(THREE.MathUtils.clamp(aim() * k, 0.45, far * 1.25), !calm); invalidate(); },
+      // the closed jacket from the front on a clear background, small; `spare` takes the hidden second jacket
+      picture(spare) {
+        const w = 400, h = 368, ratio = gl.getPixelRatio(), old = gl.getSize(new THREE.Vector2()), open = OPEN.value, cam = new THREE.PerspectiveCamera(FOV, w / h, 0.05, 12);
+        const hide = [scene.getObjectByName('handles'), spare && scene.getObjectByName('main')].filter(Boolean), other = spare && scene.getObjectByName('spare'), shot = () => { gl.shadowMap.needsUpdate = true; };
+        cam.position.setFromSphericalCoords(Math.max(0.41 / t, 0.46 / t / (w / h)) + 0.1, polar, 0).add(new THREE.Vector3(...CENTRE).setY(-0.322));
+        cam.lookAt(0, -0.322, 0);
+        hide.forEach((o) => { o.visible = false; });
+        if (other) other.visible = true;
+        OPEN.value = 0;
+        bridge.follow?.(cam);
+        gl.setPixelRatio(1); gl.setSize(w, h, false); shot();
+        gl.render(scene, cam);
+        const url = gl.domElement.toDataURL('image/webp', 0.88);
+        hide.forEach((o) => { o.visible = true; });
+        if (other) other.visible = false;
+        OPEN.value = open;
+        bridge.follow?.();
+        gl.setPixelRatio(ratio); gl.setSize(old.x, old.y, false); shot();
+        gl.render(scene, camera); // straight away, or the stage would blink
+        return url;
+      },
       snapshot(w, h) { // the current angle at print size, on a clear background
         const ratio = gl.getPixelRatio(), old = gl.getSize(new THREE.Vector2()), aspect = camera.aspect, handles = scene.getObjectByName('handles');
         if (handles) handles.visible = false;
@@ -274,8 +334,8 @@ function Loading() {
 
 const LABELS = [['front', 'Front'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['inside', 'Inside']];
 export default function Jacket3D() {
-  const now = use3D((o) => o.s), view = use3D((o) => o.view), selected = use3D((o) => o.selected), ready = use3D((o) => o.ready), failed = use3D((o) => o.failed);
-  const s = useDeferredValue(now), inside = useDeferredValue(view === 'inside'); // the old jacket stays up while a new part loads
+  const now = use3D((o) => o.s), view = use3D((o) => o.view), selected = use3D((o) => o.selected), ready = use3D((o) => o.ready), failed = use3D((o) => o.failed), job = use3D((o) => o.job);
+  const s = useDeferredValue(now), inside = view === 'inside'; // the old jacket stays up while a new part loads
   const [low] = useState(lowTier);
   const [dpr, setDpr] = useState(1);
   useEffect(() => { // also after the window moves to another screen
@@ -296,9 +356,11 @@ export default function Jacket3D() {
           <Studio low={low} />
           <Rig />
           <Adapt dpr={dpr} />
+          <Opener open={inside} />
           <Suspense fallback={null}>
-            <Jacket s={s} inside={inside} low={low}>{(meshes) => <Patches s={s} meshes={meshes} low={low} selected={selected} />}</Jacket>
+            <Jacket s={s} low={low}>{(meshes) => <Patches s={s} meshes={meshes} low={low} selected={inside ? null : selected} />}</Jacket>
           </Suspense>
+          {ready && job && <Suspense fallback={null}><Spare key={job.id} job={job} low={low} /></Suspense>}
         </Canvas>
       </Guard>
       {!ready && <Loading />}
