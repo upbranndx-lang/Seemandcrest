@@ -25,10 +25,9 @@ const HELP = [
 ];
 
 const SOCIAL = [
-  ['Instagram', 'https://instagram.com/'],
-  ['Facebook', 'https://facebook.com/'],
-  ['TikTok', 'https://tiktok.com/'],
-  ['YouTube', 'https://youtube.com/'],
+  ['X', 'https://x.com/seamandcrest'],
+  ['Instagram', 'https://www.instagram.com/seamandcrest/'],
+  ['Reddit', 'https://www.reddit.com/user/Jaded-Way5298/'],
 ];
 
 function Links({ items }) {

@@ -5,8 +5,10 @@ import { fetchProducts } from '../lib/api';
 import { SEED } from '../lib/seed';
 import { CATEGORIES } from '../lib/categories';
 import { productHref } from '../lib/products';
+import WasPrice, { OffBadge } from './WasPrice';
 
 const SLUGS = ['varsity-jackets', 'bomber-jackets', 'denim-jackets', 'puffer-jackets'];
+const PHOTOS = { 'varsity-jackets': '/images/category.jpeg' };
 
 const toDesign = (p) => ({
   ...structuredClone(DEF),
@@ -22,6 +24,7 @@ const CATEGORY_LINKS = SLUGS.map((slug) => {
   return {
     slug,
     name: c.short || c.name,
+    photo: PHOTOS[slug],
     svg: c.render(p),
     from: Math.min(...c.products.map((x) => x.price)),
   };
@@ -67,7 +70,10 @@ export default function Products() {
                   aria-label={`View ${p.name}`}
                 >
                   {photo ? (
-                    <img className="product-photo" src={photo} alt={p.image_alts?.[photo] || p.image_alt || p.name} />
+                    <>
+                      <img className="product-photo" src={photo} alt={p.image_alts?.[photo] || p.image_alt || p.name} />
+                      {p.images[1] ? <img className="cg-photo cg-photo-hover" src={p.images[1]} alt="" /> : null}
+                    </>
                   ) : (
                     <>
                       <div
@@ -81,6 +87,7 @@ export default function Products() {
                       />
                     </>
                   )}
+                  <OffBadge product={p} />
                 </a>
                 <div className="product-body">
                   <h3 className="product-name"><a href={productHref(p.slug)}>{p.name}</a></h3>
@@ -96,7 +103,7 @@ export default function Products() {
                     )}
                   </p>
                   <div className="product-foot">
-                    <p className="product-price">From ${p.price}</p>
+                    <p className="product-price">From ${p.price} <WasPrice product={p} /></p>
                     <a className="product-cta" href={productHref(p.slug)}>View jacket</a>
                   </div>
                 </div>
@@ -110,7 +117,11 @@ export default function Products() {
         <div className="sbt-grid shop-cats">
           {CATEGORY_LINKS.map((c) => (
             <a key={c.slug} className="sbt-card" href={`/${c.slug}`}>
-              <div className="sbt-media" aria-hidden="true" dangerouslySetInnerHTML={{ __html: c.svg }} />
+              {c.photo ? (
+                <img className="sbt-photo" src={c.photo} alt="" loading="lazy" />
+              ) : (
+                <div className="sbt-media" aria-hidden="true" dangerouslySetInnerHTML={{ __html: c.svg }} />
+              )}
               <div className="sbt-label">
                 <strong>{c.name}</strong>
                 <span>{`From $${c.from}`}</span>

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CATEGORIES, renderForStyle } from '../lib/categories';
 import { catalogCard, productHref } from '../lib/products';
+import WasPrice, { OffBadge } from './WasPrice';
 import { fetchProducts } from '../lib/api';
 
 const SORTS = [
@@ -102,6 +103,7 @@ export default function CategoryGrid({ slug, category }) {
                 ) : (
                   <div className="pv" dangerouslySetInnerHTML={{ __html: cat.render(p) }} />
                 )}
+                <OffBadge product={p} />
               </a>
               <div className="cg-body">
                 <h2 className="cg-name"><a href={productHref(p.slug)}>{p.name}</a></h2>
@@ -115,7 +117,7 @@ export default function CategoryGrid({ slug, category }) {
                   <p className="cg-rating">No reviews yet</p>
                 )}
                 <div className="cg-foot">
-                  <p className="cg-price">${p.price}</p>
+                  <p className="cg-price">${p.price} <WasPrice product={p} /></p>
                   <a className="cg-cta" href={productHref(p.slug)}>View jacket</a>
                 </div>
               </div>

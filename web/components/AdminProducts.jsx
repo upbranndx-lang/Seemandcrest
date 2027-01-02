@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, IconButton, ListFoot, money, PAGE_SIZE } from './admin-ui';
+import WasPrice from './WasPrice';
 
 const FALLBACK_CATEGORIES = [
   ['varsity-jackets', 'Varsity Jackets'],
@@ -20,7 +21,7 @@ const FALLBACK_CATEGORIES = [
 const LEATHERS = [['cow', 'Cowhide'], ['lamb', 'Lambskin'], ['goat', 'Goatskin'], ['buff', 'Buffalo'], ['suede', 'Suede'], ['pu', 'Vegan PU']];
 const EMPTY = {
   slug: '', name: '', category: 'varsity-jackets', leather: 'cow', leather_label: '', color_name: '',
-  price: '', rating: '4.5', reviews: '0', featured: false, active: true, sort: '0',
+  price: '', sale_price: '', rating: '4.5', reviews: '0', featured: false, active: true, sort: '0',
   sku: '', description: '', seo_title: '', seo_description: '', seo_keywords: '',
   image_alt: '', og_title: '', og_description: '', schema_json: '', features: '', faqs: [],
 };
@@ -39,6 +40,9 @@ const altsOf = (product) => (product?.image_alts && typeof product.image_alts ==
 const bySort = (a, b) => a.sort - b.sort || a.name.localeCompare(b.name);
 const toForm = (product) => ({
   ...Object.fromEntries(Object.keys(EMPTY).map((key) => [key, product[key] ?? EMPTY[key]])),
+  // Saved as price (what the customer pays) and compare_at_price (the crossed-out original).
+  price: product.compare_at_price ?? product.price,
+  sale_price: product.compare_at_price ? product.price : '',
   leather_label: product.leather_label || '',
   sku: product.sku || '',
   description: product.description || '',
@@ -53,14 +57,16 @@ const toForm = (product) => ({
   faqs: faqRows(product.faqs),
 });
 const countClass = (value, good) => (value.length > good ? 'admin-seo-count over' : 'admin-seo-count');
-const toBody = ({ slug, ...form }, imageAlts, firstUrl) => ({
+const toBody = ({ slug, sale_price, ...form }, imageAlts, product) => ({
   ...form,
-  price: Number(form.price),
+  price: Number(sale_price || form.price),
+  // Left out when there is no discount to set or clear, so products save before product-discount.sql has been run.
+  compare_at_price: sale_price ? Number(form.price) : (product?.compare_at_price ? null : undefined),
   rating: Number(form.rating),
   reviews: Number(form.reviews),
   sort: Number(form.sort),
   image_alts: imageAlts,
-  image_alt: (firstUrl && imageAlts[firstUrl]) || form.image_alt || '',
+  image_alt: imageAlts[imagesOf(product)[0]] || form.image_alt || '',
   faqs: faqRows(form.faqs).map((item) => ({ q: item.q.trim(), a: item.a.trim() })).filter((item) => item.q && item.a),
 });
 
@@ -82,17 +88,28 @@ async function fitImage(file) {
   return blob;
 }
 
-function ImageCard({ src, alt, badge, busy, onAlt, onMain, onRemove }) {
+const moved = (list, from, to) => {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+};
+
+function ImageCard({ src, alt, badge, busy, index, total, onAlt, onMove, onRemove }) {
   return (
     <div className="admin-image">
       <img src={src} alt={alt || ''} />
       {badge}
       <label>
+        Position
+        <select value={index} disabled={busy || total < 2} onChange={(e) => onMove(Number(e.target.value))}>
+          {Array.from({ length: total }, (_, i) => <option key={i} value={i}>Picture {i + 1}</option>)}
+        </select>
+      </label>
+      <label>
         Alt text
         <input value={alt} onChange={(e) => onAlt(e.target.value)} maxLength={120} placeholder="Describe this photo" />
       </label>
       <div className="admin-row-actions">
-        {onMain ? <button type="button" className="admin-btn" disabled={busy} onClick={onMain}>Make first</button> : null}
         <button type="button" className="admin-btn danger" disabled={busy} onClick={onRemove}>Remove</button>
       </div>
     </div>
@@ -116,9 +133,9 @@ function Images({ product, pending, setPending, alts, setAlts, api, upload, run,
     if (images.length + files.length > MAX_IMAGES) throw new Error(`A product can have up to ${MAX_IMAGES} images.`);
     for (const file of files) onSaved((await upload(product.slug, await fitImage(file))).product);
   }, 'Images uploaded.');
-  const makeMain = (url) => run(async () => {
-    onSaved((await api(path, 'PATCH', { images: [url, ...images.filter((item) => item !== url)] })).product);
-  }, 'Store photo changed.');
+  const moveSaved = (from, to) => run(async () => {
+    onSaved((await api(path, 'PATCH', { images: moved(images, from, to) })).product);
+  }, 'Picture order saved.');
   const removeSaved = (url) => window.confirm('Remove this image?') && run(async () => {
     onSaved((await api(`${path}/images`, 'DELETE', { url })).product);
     setAlts((old) => {
@@ -140,7 +157,7 @@ function Images({ product, pending, setPending, alts, setAlts, api, upload, run,
   return (
     <section className="admin-card-box pad admin-images">
       <h2>Images</h2>
-      <p className="admin-muted">JPG, PNG, or WebP, up to {MAX_IMAGES}. The first image is the store photo. Give every photo its own alt text. Without images the store shows a drawing.</p>
+      <p className="admin-muted">JPG, PNG, or WebP, up to {MAX_IMAGES}. Use Position to choose which picture comes first, second, third, and so on. Picture 1 is the store photo. Give every photo its own alt text. Without images the store shows a drawing.</p>
       <div className="admin-image-list">
         {images.map((url, i) => (
           <ImageCard
@@ -150,7 +167,9 @@ function Images({ product, pending, setPending, alts, setAlts, api, upload, run,
             badge={i ? null : <span className="admin-badge">Store photo</span>}
             busy={busy}
             onAlt={(value) => setAlts((old) => ({ ...old, [url]: value }))}
-            onMain={i ? () => makeMain(url) : null}
+            index={i}
+            total={images.length}
+            onMove={(to) => moveSaved(i, to)}
             onRemove={() => removeSaved(url)}
           />
         ))}
@@ -162,6 +181,9 @@ function Images({ product, pending, setPending, alts, setAlts, api, upload, run,
             badge={!images.length && !i ? <span className="admin-badge">Store photo</span> : <span className="admin-badge">New</span>}
             busy={busy}
             onAlt={(value) => setPending((old) => old.map((row) => (row.id === item.id ? { ...row, alt: value } : row)))}
+            index={i}
+            total={pending.length}
+            onMove={(to) => setPending((old) => moved(old, i, to))}
             onRemove={() => removePending(item.id)}
           />
         ))}
@@ -200,7 +222,7 @@ function ProductEditor({ product, close, onSaved, categories, ...page }) {
     return Object.fromEntries(imagesOf(product).map((url) => [url, saved[url] || product?.image_alt || '']));
   });
   const set = (key) => (e) => setForm((old) => ({ ...old, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
-  const slug = product?.slug || (ownSlug ? form.slug : slugify(form.name));
+  const slug = product || ownSlug ? form.slug : slugify(form.name);
   const previewTitle = form.seo_title || form.name || 'Product name';
   const previewDescription = form.seo_description || form.description || 'The meta description appears here. If you leave it empty, the store writes one from the product name, material, and colour.';
   const previewUrl = `${SITE || ''}/products/${slug || 'product-name'}`;
@@ -223,8 +245,8 @@ function ProductEditor({ product, close, onSaved, categories, ...page }) {
       const incomplete = faqRows(form.faqs).some((item) => (item.q.trim() && !item.a.trim()) || (!item.q.trim() && item.a.trim()));
       if (incomplete) throw new Error('Each FAQ needs both a question and an answer.');
       if (product) {
-        const { product: saved } = await api(`/api/admin/products/${encodeURIComponent(product.slug)}`, 'PATCH', toBody(form, alts, imagesOf(product)[0]));
-        onSaved(saved, false);
+        const { product: saved } = await api(`/api/admin/products/${encodeURIComponent(product.slug)}`, 'PATCH', { ...toBody(form, alts, product), slug });
+        onSaved(saved, false, product.slug);
         return;
       }
       const { product: created } = await api('/api/admin/products', 'POST', { ...toBody(form, {}), slug });
@@ -267,7 +289,6 @@ function ProductEditor({ product, close, onSaved, categories, ...page }) {
               maxLength={80}
               pattern="[a-z0-9]+(-[a-z0-9]+)*"
               title="Small letters, numbers, and single dashes"
-              disabled={Boolean(product)}
             />
           </label>
         </div>
@@ -280,6 +301,11 @@ function ProductEditor({ product, close, onSaved, categories, ...page }) {
           </label>
           <label>Price in USD<input type="number" min="1" max="20000" value={form.price} onChange={set('price')} required /></label>
         </div>
+        <label>
+          Discounted price in USD (optional)
+          <input type="number" min="1" max={form.price ? form.price - 1 : 20000} value={form.sale_price} onChange={set('sale_price')} placeholder="Leave empty for no discount" />
+          <span className="admin-muted">Customers pay this price, and the store shows the normal price crossed out next to it.</span>
+        </label>
         <div className="ef-row">
           <label>
             Leather
@@ -373,13 +399,13 @@ function ProductEditor({ product, close, onSaved, categories, ...page }) {
               maxLength={80}
               pattern="[a-z0-9]+(-[a-z0-9]+)*"
               title="Small letters, numbers, and single dashes"
-              disabled={Boolean(product)}
             />
-            <span className="admin-muted">This is the product URL. After the product is added, the slug stays fixed.</span>
+            <span className="admin-muted">This is the product URL. If you change it, links to the old URL stop working.</span>
           </label>
           <label>
             Canonical URL
             <input value={previewUrl} disabled readOnly />
+            <span className="admin-muted">Made automatically from the slug.</span>
           </label>
           <label>
             SEO title
@@ -451,9 +477,9 @@ export default function AdminProducts(admin) {
       && (!text || [p.name, p.slug, p.color_name, p.leather_label].some((value) => String(value || '').toLowerCase().includes(text))));
   }, [rows, q, category]);
 
-  const onSaved = (product, isNew) => {
-    setRows((old) => [...old.filter((row) => row.slug !== product.slug), product].sort(bySort));
-    if (isNew) setOpen(product.slug);
+  const onSaved = (product, isNew, oldSlug = product.slug) => {
+    setRows((old) => [...old.filter((row) => row.slug !== product.slug && row.slug !== oldSlug), product].sort(bySort));
+    if (isNew || oldSlug !== product.slug) setOpen(product.slug);
     changed();
   };
   const toggle = (product, key, note) => run(async () => {
@@ -496,7 +522,7 @@ export default function AdminProducts(admin) {
                     </div>
                   </td>
                   <td>{categories.find(([value]) => value === product.category)?.[1] || product.category}</td>
-                  <td>{money(product.price)}</td>
+                  <td>{money(product.price)} <WasPrice product={product} /></td>
                   <td>{product.featured ? 'Featured' : '—'}</td>
                   <td><span className={`admin-badge ${product.active ? 'visible' : 'hidden'}`}>{product.active ? 'Visible' : 'Hidden'}</span></td>
                   <td>

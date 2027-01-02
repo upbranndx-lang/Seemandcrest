@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SIZE_CHART } from '../lib/support';
 import { adviseSize, fitForSize } from '../lib/size-from-body';
 import './size-advisor.css';
+import WasPrice from './WasPrice';
 
 const STORE = 'a7size';
 
@@ -220,7 +221,7 @@ export default function SizeAdvisor({ product, onSelect, onAdd }) {
               </div>
               <div>
                 <strong>{product.name}</strong>
-                <small>${product.price}</small>
+                <small>${product.price} <WasPrice product={product} /></small>
               </div>
             </div>
 

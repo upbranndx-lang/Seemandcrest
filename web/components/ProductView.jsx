@@ -5,6 +5,7 @@ import { SIZE_CHART } from '../lib/support';
 import { addCatalogItem } from '../lib/cart';
 import { CONTACT_EMAIL } from '../lib/config';
 import SizeAdvisor from './SizeAdvisor';
+import WasPrice from './WasPrice';
 
 const WA = process.env.NEXT_PUBLIC_WHATSAPP;
 
@@ -100,7 +101,7 @@ export default function ProductView({ product }) {
           </a>
         </div>
         <h1>{name}</h1>
-        <div className="pd-price">${price} <small>USD</small></div>
+        <div className="pd-price">${price} <WasPrice product={product} /> <small>USD</small></div>
         <div className="pd-spec">
           <span className="pd-chip" style={{ backgroundColor: product.color }} />
           <strong>{colorName}</strong>{material && <span>{material}</span>}

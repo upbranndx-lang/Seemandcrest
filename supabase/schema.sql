@@ -38,6 +38,7 @@ alter table products add column if not exists gtin text not null default '';
 alter table products add column if not exists mpn text not null default '';
 alter table products add column if not exists schema_json text not null default '';
 alter table products add column if not exists features text not null default '';
+alter table products add column if not exists compare_at_price int;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (

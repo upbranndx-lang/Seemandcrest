@@ -1,5 +1,6 @@
 import { productHref } from '../lib/products';
 import { renderForStyle } from '../lib/categories';
+import WasPrice, { OffBadge } from './WasPrice';
 
 export default function RelatedProducts({ products, categoryName, categoryHref, style }) {
   if (!products?.length) return null;
@@ -25,6 +26,7 @@ export default function RelatedProducts({ products, categoryName, categoryHref, 
                 ) : (
                   <div className="pv" dangerouslySetInnerHTML={{ __html: render(product) }} />
                 )}
+                <OffBadge product={product} />
               </a>
               <div className="cg-body">
                 <h3 className="cg-name"><a href={productHref(product.slug)}>{product.name}</a></h3>
@@ -38,7 +40,7 @@ export default function RelatedProducts({ products, categoryName, categoryHref, 
                   <p className="cg-rating">No reviews yet</p>
                 )}
                 <div className="cg-foot">
-                  <p className="cg-price">${product.price}</p>
+                  <p className="cg-price">${product.price} <WasPrice product={product} /></p>
                   <a className="cg-cta" href={productHref(product.slug)}>View jacket</a>
                 </div>
               </div>

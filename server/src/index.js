@@ -4,7 +4,7 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
-import { STYLES, LEATHERS, unitPrice } from './price.js';
+import { STYLES, LEATHERS, unitPrice, discountOk } from './price.js';
 import { Artwork, DesignerItem, designerPrice } from './designer-price.js';
 import { db, checkConnection } from './supabase.js';
 import { mailConfigured, mailCustomer, notify } from './mail.js';
@@ -40,7 +40,7 @@ const dbFail = (res, error, fallback) => {
     return res.status(503).json({ error: 'Database tables are missing. Run supabase/setup.sql, supabase/accounts.sql, supabase/reviews.sql, supabase/categories.sql, and supabase/blogs.sql in the Supabase SQL editor.' });
   }
   if (error?.code === '42703' || error?.code === 'PGRST204') {
-    return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql, supabase/accounts.sql, supabase/product-seo.sql, and supabase/product-reviews.sql in the Supabase SQL editor.' });
+    return res.status(503).json({ error: 'Database columns are missing. Run supabase/images.sql, supabase/accounts.sql, supabase/product-seo.sql, supabase/product-discount.sql, and supabase/product-reviews.sql in the Supabase SQL editor.' });
   }
   return res.status(500).json({ error: fallback });
 };
@@ -148,7 +148,7 @@ async function pricedCatalog(items) {
 }
 
 const PRODUCT_COLS_BASE = 'slug,name,style,leather,leather_label,color_name,price,rating,reviews,category,featured,sort,images,sku,description,seo_title,seo_description,seo_keywords,image_alt,og_title,og_description,image_alts,schema_json,features';
-const PRODUCT_COLS = `${PRODUCT_COLS_BASE},faqs`;
+const PRODUCT_COLS = `${PRODUCT_COLS_BASE},compare_at_price,faqs`;
 const missingFaqs = (error) => error?.code === '42703' && String(error.message || '').includes('faqs');
 const asFaqs = (value) => {
   let rows = value;
@@ -168,6 +168,11 @@ const withFaqs = (product) => (product ? { ...product, faqs: asFaqs(product.faqs
 const fillFaqs = (data) => (Array.isArray(data) ? data.map(withFaqs) : withFaqs(data));
 async function selectProducts(cols, run) {
   let result = await run(cols);
+  // The store keeps working until supabase/product-discount.sql has been run.
+  if (missingColumn(result.error, 'compare_at_price')) {
+    cols = cols.replace(',compare_at_price', '');
+    result = await run(cols);
+  }
   if (missingFaqs(result.error) && String(cols).includes('faqs')) {
     result = await run(String(cols).replace(/,faqs\b/, ''));
     if (!result.error) result = { ...result, data: Array.isArray(result.data) ? result.data.map((row) => ({ ...row, faqs: [] })) : (result.data ? { ...result.data, faqs: [] } : result.data) };
@@ -359,6 +364,7 @@ const ProductBody = z.object({
   leather_label: z.string().trim().min(2).max(60),
   color_name: z.string().trim().min(2).max(30),
   price: z.number().int().min(1).max(20000),
+  compare_at_price: z.number().int().min(1).max(20000).nullable().optional(),
   rating: z.number().min(0).max(5).optional().default(4.5),
   reviews: z.number().int().min(0).max(100000).optional().default(0),
   category: z.string().trim().toLowerCase().min(2).max(80),
@@ -390,7 +396,7 @@ const ProductBody = z.object({
     a: z.string().trim().min(2).max(800),
   })).max(12).optional().default([]),
 });
-const ProductPatch = ProductBody.omit({ slug: true }).partial().extend({ images: z.array(z.string().max(500)).max(MAX_PRODUCT_IMAGES).optional() });
+const ProductPatch = ProductBody.partial().extend({ images: z.array(z.string().max(500)).max(MAX_PRODUCT_IMAGES).optional() });
 registerReviews(app, { db, needDb, needAdmin, dbFail, rowId, notify });
 registerBlogs(app, { db, needDb, needAdmin, dbFail, badFields, imageBody, imageTypes: IMAGE_TYPES, imageBucket: IMAGE_BUCKET, publicImageUrl, removeStoredImages });
 
@@ -941,6 +947,7 @@ app.get('/api/admin/products', needDb, needAdmin, async (_req, res) => {
 app.post('/api/admin/products', needDb, needAdmin, async (req, res) => {
   const parsed = ProductBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'product'), details: parsed.error.flatten() });
+  if (!discountOk(parsed.data)) return res.status(400).json({ error: 'The discounted price must be lower than the price' });
   if (!(await categoryAllowed(parsed.data.category))) return res.status(400).json({ error: 'Choose a category that exists in the store' });
   const row = { ...parsed.data, faqs: asFaqs(parsed.data.faqs), style: await styleForCategory(parsed.data.category) };
   const { data, error } = await selectProducts(ADMIN_PRODUCT_COLS, (cols) => db.from('products').insert(row).select(cols).maybeSingle());
@@ -955,6 +962,7 @@ app.patch('/api/admin/products/:slug', needDb, needAdmin, async (req, res) => {
   const parsed = ProductPatch.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: badFields(parsed, 'product') });
   const patch = { ...parsed.data };
+  if (!discountOk(patch)) return res.status(400).json({ error: 'The discounted price must be lower than the price' });
   if (patch.category) {
     if (!(await categoryAllowed(patch.category))) return res.status(400).json({ error: 'Choose a category that exists in the store' });
     patch.style = await styleForCategory(patch.category);
@@ -974,9 +982,17 @@ app.patch('/api/admin/products/:slug', needDb, needAdmin, async (req, res) => {
   }
   if (patch.faqs) patch.faqs = asFaqs(patch.faqs);
   const { data, error } = await selectProducts(ADMIN_PRODUCT_COLS, (cols) => db.from('products').update(patch).eq('slug', slug).select(cols).maybeSingle());
+  if (error?.code === '23505') return res.status(409).json({ error: 'That product slug already exists' });
   if (missingFaqs(error)) return res.status(503).json({ error: 'FAQ storage is not set up yet. Run the product FAQ SQL, then save again.' });
   if (error) return dbFail(res, error, 'Could not update product');
   if (!data) return res.status(404).json({ error: 'Product not found' });
+  if (data.slug !== slug) {
+    const moved = await db.from('reviews').update({ product_slug: data.slug }).eq('product_slug', slug);
+    if (moved.error) {
+      await db.from('products').update({ slug }).eq('slug', data.slug);
+      return dbFail(res, moved.error, 'Could not move the reviews to the new slug, so the slug was not changed');
+    }
+  }
   res.json({ product: data });
 });
 
@@ -990,9 +1006,7 @@ app.delete('/api/admin/products/:slug', needDb, needAdmin, async (req, res) => {
   if (error) return dbFail(res, error, 'Could not delete product');
   if (!data) return res.status(404).json({ error: 'Product not found' });
   await removeStoredImages(existing.images);
-  const listed = await db.storage.from(IMAGE_BUCKET).list(slug);
-  const leftover = (listed.data || []).map((file) => `${slug}/${file.name}`);
-  if (leftover.length) await db.storage.from(IMAGE_BUCKET).remove(leftover);
+  // The rest of the slug's folder stays: a product whose slug was changed can still have its pictures there.
   res.json({ ok: true, slug: data.slug });
 });
 

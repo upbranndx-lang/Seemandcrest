@@ -10,3 +10,6 @@ export const unitPrice = (d) =>
   (ADD[d.collar] || 0) + (ADD[d.zipper] || 0) + (ADD[d.pockets] || 0) +
   (d.custom ? 15 : 0) + (d.monogram ? 25 : 0) +
   (d.patches?.length || 0) * 10 + (d.measure ? 35 : 0);
+
+// price is what the customer pays; compare_at_price is the crossed-out original, sent together with it.
+export const discountOk = ({ price, compare_at_price: was }) => was == null || price < was;
