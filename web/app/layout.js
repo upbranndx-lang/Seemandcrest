@@ -27,7 +27,6 @@ export const metadata = {
   ],
   authors: [{ name: 'ATELIER 7' }],
   creator: 'ATELIER 7',
-  icons: { icon: '/images/logo.png', apple: '/images/logo.png' },
   ...socialMeta(HOME_TITLE, 'Custom varsity and letterman jackets — wool, leather, and your colors. Design online. Made to order.', '/'),
   twitter: {
     ...socialMeta(HOME_TITLE, 'Design a custom varsity jacket online. Melton wool, leather sleeves, honest pricing.', '/').twitter,
