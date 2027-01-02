@@ -6,7 +6,7 @@ export const use3D = create(() => ({
   view: 'front', // front, left, back, right or inside
   selected: null, // placement being edited
   ready: false, // the 3D jacket is on screen
-  job: null, // { id, s, done(picture) }: another design to photograph
+  job: null, // { id, s, done(take) }: another design to photograph; take is null when it cannot be drawn
   failed: false, // no WebGL or a file did not load: the drawing stays
 }));
 // set by components/Jacket3D.jsx: go(view), zoom(), reset(), snapshot(), picture(); by lib/designer.js: select(place), move(place, change)

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { go, store, useStore } from '../lib/store';
 import { BRAND } from '../lib/jacket';
 import { active, jacketSVG, merge, orderBody, spec } from '../lib/designer-model';
+import JacketCallouts from './JacketCallouts';
+import { use3D } from '../lib/jacket3d/store';
 import { postOrder } from '../lib/api';
 import { prefillCustomer, watchSession } from '../lib/account';
 
@@ -38,6 +40,9 @@ export default function Order() {
   const [touched, setTouched] = useState({});
   const [wanted, setQty] = useState(1);
   const n = designs.length;
+  const flat = use3D((o) => o.failed); // no 3D in this browser: the drawing stands in
+  const [picked, setPicked] = useState(0);
+  const shown = designs[Math.min(picked, n - 1)];
   const maxQty = Math.max(1, Math.floor(10 / (n || 1))); // the server takes up to 10 jackets per order
   const qty = Math.min(wanted, maxQty);
   const [eta, setEta] = useState('');
@@ -144,6 +149,22 @@ export default function Order() {
         <p>Every jacket in your cart goes into one order. No account needed, and production usually takes 10–12 days.</p>
       </div>
 
+      {mounted && shown && (
+        <div className="lab-jackets">
+          {n > 1 && (
+            <div className="lab-pick" role="group" aria-label="Choose a jacket to look at">
+              {designs.map((it, i) => (
+                <button type="button" key={i} aria-pressed={it === shown} onClick={() => setPicked(i)}>
+                  {it.img ? <img src={it.img} alt="" /> : <span className="lab-pick-pic" dangerouslySetInnerHTML={{ __html: flat ? jacketSVG(it.s) : '' }} />}
+                  <span><strong>{it.s.name}</strong>${it.price}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <JacketCallouts item={shown} />
+        </div>
+      )}
+
       <div className="lab-order-cols">
         <aside className="lab-sum" aria-label="Your jackets">
           <h3>{n > 1 ? `Your ${n} jackets` : 'Your jacket'}</h3>
@@ -154,14 +175,9 @@ export default function Order() {
               <ul>
                 {designs.map((it, i) => (
                   <li key={i}>
-                    {it.img ? <div className="lab-thumb"><img src={it.img} alt="" /></div> : <div className="lab-thumb" dangerouslySetInnerHTML={{ __html: jacketSVG(it.s) }} />}
                     <div>
                       <strong>{it.s.name}</strong>
                       <p>{it.s.body} · {it.s.size === 'Custom' ? 'custom fit' : `size ${it.s.size}`}</p>
-                      <details>
-                        <summary>Full details</summary>
-                        {spec(it.s).split('\n').slice(1).map((x, j) => <p key={j}>{x}</p>)}
-                      </details>
                     </div>
                     <b>${it.price}</b>
                   </li>

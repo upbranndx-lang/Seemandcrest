@@ -231,7 +231,7 @@ function Spare({ job, low }) {
   const finish = useCallback(() => {
     if (done.current || !got.current.jacket) return;
     done.current = true;
-    requestAnimationFrame(() => job.done(bridge.viewer?.picture(true)));
+    requestAnimationFrame(() => job.done((o) => bridge.viewer?.picture({ ...o, spare: true })));
   }, [job]);
   const ready = useCallback((k) => { got.current[k] = true; if (got.current.jacket && got.current.patches) finish(); }, [finish]);
   const jacket = useCallback(() => ready('jacket'), [ready]), patches = useCallback(() => ready('patches'), [ready]);
@@ -279,11 +279,11 @@ function Rig() {
       focus(p) { if (near()) { c.setTarget(...CENTRE, !calm); c.dollyTo(far, !calm); } else { c.setTarget(p.x, p.y, p.z, !calm); c.dollyTo(far * 0.42, !calm); } invalidate(); },
       zoom(on) { c.dollyTo(on ? far * 0.55 : far, !calm); if (!on) c.setTarget(...CENTRE, !calm); invalidate(); },
       step(k) { c.dollyTo(THREE.MathUtils.clamp(aim() * k, 0.45, far * 1.25), !calm); invalidate(); },
-      // the closed jacket from the front on a clear background, small; `spare` takes the hidden second jacket
-      picture(spare) {
-        const w = 400, h = 368, ratio = gl.getPixelRatio(), old = gl.getSize(new THREE.Vector2()), open = OPEN.value, cam = new THREE.PerspectiveCamera(FOV, w / h, 0.05, 12);
+      // the closed jacket from the front (or the back) on a clear background; `spare` takes the hidden second jacket
+      picture({ spare = false, back = false, w = 400 } = {}) {
+        const h = Math.round(w * 0.92), ratio = gl.getPixelRatio(), old = gl.getSize(new THREE.Vector2()), open = OPEN.value, cam = new THREE.PerspectiveCamera(FOV, w / h, 0.05, 12);
         const hide = [scene.getObjectByName('handles'), spare && scene.getObjectByName('main')].filter(Boolean), other = spare && scene.getObjectByName('spare'), shot = () => { gl.shadowMap.needsUpdate = true; };
-        cam.position.setFromSphericalCoords(Math.max(0.41 / t, 0.46 / t / (w / h)) + 0.1, polar, 0).add(new THREE.Vector3(...CENTRE).setY(-0.322));
+        cam.position.setFromSphericalCoords(Math.max(0.41 / t, 0.46 / t / (w / h)) + 0.1, polar, back ? Math.PI : 0).add(new THREE.Vector3(...CENTRE).setY(-0.322));
         cam.lookAt(0, -0.322, 0);
         hide.forEach((o) => { o.visible = false; });
         if (other) other.visible = true;

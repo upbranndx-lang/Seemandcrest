@@ -179,13 +179,33 @@ function shoot() {
 // designs without a picture (saved before pictures existed, or opened from another tab) get one, one at a time
 function fillPics() {
   if (job || !in3D()) return;
+  if (bigs.length) { takeBig(bigs.shift()); return; }
   const s = [...CART.filter((it) => !it.img).map((it) => it.s), ...LIB, ...favDesigns()].find((x) => !PICS[picKey(x)] && !fillPics.bad.has(picKey(x)));
   if (!s) return;
   const key = picKey(s);
-  job = { id: key, s: clone(s), done(p) { job = null; use3D.setState({ job: null }); if (isPic(p)) keepPic(key, p); else fillPics.bad.add(key); renderLib(); if (cartP.classList.contains('open')) renderCart(); fillPics(); } };
+  job = { id: key, s: clone(s), done(take) { const p = take?.(); job = null; use3D.setState({ job: null }); if (isPic(p)) keepPic(key, p); else fillPics.bad.add(key); renderLib(); if (cartP.classList.contains('open')) renderCart(); fillPics(); } };
   use3D.setState({ job });
 }
 fillPics.bad = new Set();
+// large front and back pictures for the order step: kept in memory only, they are too big for this browser's storage
+const BIG = new Map(), bigs = [];
+function photo(s) {
+  if (flat()) return Promise.resolve(null);
+  const key = picKey(s);
+  if (!BIG.has(key)) { BIG.set(key, new Promise((ok) => { bigs.push({ key, s: clone(s), ok }); })); fillPics(); }
+  return BIG.get(key);
+}
+function takeBig({ key, s, ok }) {
+  const back = Object.keys(PLACES).some((k) => PLACES[k].v === 'back' && active(s.d[k]));
+  job = { id: 'big' + key, s, done(take) { ok(take && { front: take({ w: 1040 }), back: back && take({ w: 1040, back: true }) }); job = null; use3D.setState({ job: null }); fillPics(); } };
+  use3D.setState({ job });
+}
+// a jacket nobody named gets the next free number, so a cart never holds two called "Jacket #1"
+const AUTO = /^Jacket #(\d+)$/;
+function freeName(name, others) {
+  if (!AUTO.test(name) || !others.includes(name)) return name;
+  return 'Jacket #' + (Math.max(...others.map((o) => +(o.match(AUTO)?.[1] || 0))) + 1);
+}
 let miniT;
 function updMinis() {
   clearTimeout(miniT);
@@ -280,6 +300,7 @@ function load() {
       LIB = (j.lib || []).map(merge);
       FAVS = Array.isArray(j.favs) ? j.favs : [];
       CART = (Array.isArray(j.cart) ? j.cart : []).map((it) => ({ s: merge(it.s), price: it.price, ...(isPic(it.img) && { img: it.img }) }));
+      CART.forEach((it, i) => { it.s.name = freeName(it.s.name, CART.slice(0, i).map((o) => o.s.name)); });
     }
   } catch (e) { /* corrupt storage: start fresh */ }
   const m = location.hash.match(/#d=([^&]+)/);
@@ -369,6 +390,7 @@ const off3D = use3D.subscribe((o) => {
   if (o.ready === was3D && o.failed === wasFlat) return;
   was3D = o.ready;
   wasFlat = o.failed;
+  if (wasFlat) bigs.splice(0).forEach((b) => b.ok(null));
   root.classList.toggle('d3', was3D);
   root.classList.toggle('flat', wasFlat);
   if (was3D) { modelWrap.className = 'full'; updMinis(); setTimeout(fillPics, 1500); } else if (wasFlat) { if (!views().includes(camView)) setView('front'); showJacket(false); updMinis(); renderLib(); }
@@ -932,6 +954,7 @@ $('#b-cart').onclick = (e) => { e.stopPropagation(); renderCart(); fillPics(); c
 $('#cartList').addEventListener('click', (e) => { const b = e.target.closest('[data-ci]'); if (!b) return; CART.splice(+b.dataset.ci, 1); renderCart(); persist(); toast('Removed from cart'); });
 $('#checkout').onclick = () => { cartP.classList.remove('open'); go('order'); };
 store.api = {
+  photo,
   openCart() {
     root.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setTimeout(() => { renderCart(); cartP.classList.add('open'); }); // after this click's own outside-click handler
@@ -939,13 +962,13 @@ store.api = {
   removeDesigns(items) { CART = CART.filter((it) => !items.includes(it)); renderCart(); persist(); },
 };
 function addToCart() {
-  const img = shoot(), it = { s: clone(S), price: price().total, ...(isPic(img) && { img }) };
+  const img = shoot(), it = { s: { ...clone(S), name: freeName(S.name, CART.map((o) => o.s.name)) }, price: price().total, ...(isPic(img) && { img }) };
   const cart = $('#b-cart'), sr = stage.getBoundingClientRect(), r = cart.getBoundingClientRect();
   flyTo(r.left - sr.left, r.top - sr.top, r.width, r.height, () => {
     CART.push(it);
     setBadge('cart', CART.length);
     persist();
-    toast(`Added to cart · ${money(it.price)}`);
+    toast(`${it.s.name} added to cart · ${money(it.price)}`);
   });
 }
 

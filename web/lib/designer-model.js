@@ -763,6 +763,53 @@ function spec(s) {
   return L.join('\n');
 }
 
+// The customer's choices as labels on the jacket's picture. x, y: percent of the picture Jacket3D's picture() takes.
+// `flip`: the part is on both sides, so its label may go to the emptier one.
+function callouts(s) {
+  const c = s.c, front = [], back = [], lay = (x, y, t, v, flip = false) => front.push({ x, y, t, v, flip });
+  const two = (m, hex) => `${m}, ${cname(hex)}`, L = sleeveOf(s, 'L'), R = sleeveOf(s, 'R'), zip = s.closure === 'Zipper' && !s.flap;
+  const knit = [s.knit, cname(c.knitBase), s.knit !== 'Plain Knit' && cname(c.knitLines), /Border/.test(s.knit) && cname(c.knitBorder)].filter(Boolean).join(', ');
+  const rib = (part) => (trimMaterial(s, part) === 'Ribbed Knit' ? (c[TRIM_KEY[part]] ? two('Ribbed knit', trimColor(s, part)) : knit) : two(trimMaterial(s, part), trimColor(s, part)));
+  const style = s.sleeveStyle === 'Raglan' ? ', raglan' : '';
+  for (const k in PLACES) {
+    const pl = s.d[k];
+    if (!active(pl)) continue;
+    const m = pl[pl.mode], [x, y] = SHOWN[k], on = PLACES[k].v === 'back' ? back : front;
+    const v = [describe(pl), pl.mode === 'letters' && m.treatment, m.font && FONT[m.font] ? m.font + ' font' : '', pl.mode === 'name' && cname(m.fill), pl.mode === 'letters' && cname(m.fill)].filter(Boolean).join(', ');
+    on.push({ x: x + pl.at.x * 1.1, y: y - pl.at.y * 1.2, t: PLACES[k].n, v, flip: false });
+  }
+  if (s.split) { lay(87.1, 53, 'Left sleeve material', two(L.mat, L.color) + style); lay(12.9, 53, 'Right sleeve material', two(R.mat, R.color) + style); }
+  else lay(87.1, 53, 'Sleeves', two(L.mat, L.color) + style, true);
+  if (s.chestPocket) lay(35.8, 36.5, 'Chest pocket', cname(c.pockets));
+  lay(39.1, 50, 'Body', two(s.body, c.body), true);
+  lay(42.3, 15.9, 'Collar', /Hood/.test(s.collar) ? `${s.collar}, ${cname(c.hoodOut)}, ${cname(c.hoodIn)} inside` : s.collar === 'Pro (Shirt) Collar' ? `Shirt collar, ${cname(c.collarOut)}, ${cname(c.collarIn)} inside`
+    : /^Band Collar/.test(s.collar) ? `${s.collar}, ${cname(c.bandBase)}${/Stripe/.test(s.collar) ? ' and ' + cname(c.bandStripe) : ''}` : `${s.collar}, ${rib('collar')}`, true);
+  lay(50, 18.5, 'Lining', two(s.lining, c.lining) + (s.zipout ? ', half zip-out' : ''), true);
+  if (s.inserts !== 'None' || s.shoulderPiping) lay(68.6, 15.9, 'Shoulders', [s.inserts !== 'None' && `${s.inserts} inserts, ${cname(c.inserts)}`, s.shoulderPiping && `piping, ${cname(c.piping)}`].filter(Boolean).join(', '), true);
+  lay(50, 55.1, 'Closure', zip ? two('Zipper', c.zip) : two(s.flap ? 'Snap buttons under a flap' : 'Snap buttons', c.buttons), true);
+  lay(29.4, 64.5, 'Pockets', two(s.pockets, c.pockets) + (s.trim.pockets === 'body' ? `, in ${s.body}` : '') + (s.pocketPiping ? `, ${cname(c.piping)} piping` : ''), true);
+  if (s.sleeveStripe) lay(10.9, 70.7, 'Sleeve stripes', cname(c.stripe), true);
+  lay(60.8, 86.1, 'Waistband', rib('band'), true);
+  lay(11.1, 90.5, 'Cuffs', (s.cuff === 'Pro Cuff' ? 'Pro cuff, ' : '') + rib('cuffs'), true);
+  return { front: balance(front), back: balance(back) };
+}
+const SHOWN = { front_center: [50, 31.9], left_chest: [64.8, 37.9], right_chest: [35.1, 37.9], left_pocket: [61.5, 67.4], right_pocket: [38.5, 67.4], left_sleeve: [87.6, 44.8], right_sleeve: [12.3, 44.9], back_top: [50, 24.2], back_middle: [50, 49.1], back_bottom: [50, 75.1] };
+// gives every label a side and a height (ly) without overlaps; many labels reach above and below the picture (ly under 0 or over 100)
+function balance(all) {
+  const side = { l: [], r: [] };
+  for (const o of [...all.filter((p) => !p.flip && p.x !== 50), ...all.filter((p) => p.flip || p.x === 50)]) {
+    const k = !o.flip && o.x !== 50 ? (o.x < 50 ? 'l' : 'r') : side.l.length <= side.r.length ? 'l' : 'r';
+    side[k].push({ ...o, side: k, x: o.flip && (o.x < 50) !== (k === 'l') ? 100 - o.x : o.x });
+  }
+  for (const L of Object.values(side)) {
+    L.sort((a, b) => a.y - b.y);
+    const gap = 15, end = Math.max(45, (gap * (L.length - 1)) / 2);
+    L.forEach((o, i) => { o.ly = Math.max(o.y, 50 - end, i ? L[i - 1].ly + gap : -Infinity); });
+    for (let i = L.length - 1, low = 50 + end; i >= 0; i--, low -= gap) L[i].ly = Math.min(L[i].ly, low);
+  }
+  return [...side.l, ...side.r].sort((a, b) => a.y - b.y);
+}
+
 // what an order sends: only the placements in use; `art` marks an uploaded picture, orderBody adds the picture itself
 function orderItem(s) {
   const { grade, detail, d, ...o } = clone(s);
@@ -792,4 +839,4 @@ function withArtwork(item, artwork = []) {
   return merge(o);
 }
 
-export { orderBody, withArtwork, CN, cname, HEX, SPOT, KNIT_BANDS, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, sleeveOf, symSVG, shade, lum, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price, describe, VB, jacketSVG, orderItem, swatchSVG, symURL, spec };
+export { callouts, orderBody, withArtwork, CN, cname, HEX, SPOT, KNIT_BANDS, KNIT_COLLAR, TRIM_KEY, trimMaterial, trimColor, sleeveOf, symSVG, shade, lum, ALL, MAT, SHORT, SLEEVES_FOR, PR, KNITS, FONTS, FONT, SIZES, MEAS, PLACES, MODES, SYMTYPES, SYMS, PRESETS, FILTERS, clone, esc, R1, nearest, pick, money, svgURL, DEF, merge, active, FIELDS, fix, sleeveCost, price, describe, VB, jacketSVG, orderItem, swatchSVG, symURL, spec };
