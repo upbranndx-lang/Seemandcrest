@@ -22,7 +22,7 @@ const DELIVERY = [
   ['address', 'Full address', 'street-address', 200, 5],
 ];
 const FIELDS = [...CONTACT, ...DELIVERY];
-const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
+const PAYMENTS = ['Bank transfer', 'Card'];
 
 export default function Order() {
   const { designs } = useStore(); // the designer's cart: [{ s: design, price }]
@@ -34,7 +34,7 @@ export default function Order() {
     city: '',
     address: '',
     notes: '',
-    pay: 'Cash on delivery',
+    pay: PAYMENTS[0],
     ack: false,
   });
   const [touched, setTouched] = useState({});

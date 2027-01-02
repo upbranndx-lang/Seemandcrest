@@ -17,7 +17,7 @@ export default function TermsPage() {
     >
       <Section id="orders" title="Orders">
         <div className="cp-prose">
-          <p>Jackets are made to order. The design lab shows the running total before you place the order. Payment options are cash on delivery, bank transfer, and card.</p>
+          <p>Jackets are made to order. The design lab shows the running total before you place the order. Payment options are bank transfer and card.</p>
           <p>We email a digital proof. Production starts only after you approve it. You can change the order before proof approval. After production starts, changes may not be possible.</p>
         </div>
       </Section>

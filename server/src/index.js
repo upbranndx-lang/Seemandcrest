@@ -26,7 +26,7 @@ const adminEmails = () => String(process.env.ADMIN_EMAILS || '')
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL'];
 const STATUSES = ['new', 'confirmed', 'in_production', 'shipped', 'delivered', 'cancelled'];
 const ENQUIRY_STATUSES = ['new', 'replied', 'closed'];
-const PAYMENTS = ['Cash on delivery', 'Bank transfer', 'Card'];
+const PAYMENTS = ['Bank transfer', 'Card'];
 
 const app = express();
 app.set('trust proxy', 1);

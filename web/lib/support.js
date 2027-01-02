@@ -81,7 +81,7 @@ export const FAQ_GROUPS = [
     ['How do I order a custom jacket?', 'Design your jacket in the design lab or pick a style from a collection page and send an order request. We confirm details and email you a proof before production.'],
     ['Is there a minimum order?', 'No. You can order a single jacket. Orders of 10 or more get bulk pricing.'],
     ['Can I change my order after placing it?', 'Yes, any time before you approve the proof. After production starts, changes may not be possible.'],
-    ['What payment methods do you accept?', 'Card, bank transfer and cash on delivery in supported regions.'],
+    ['What payment methods do you accept?', 'Card and bank transfer.'],
   ]],
   ['Design & customization', [
     ['Can I send my own logo or sketch?', 'Yes. Send a vector file (AI, EPS, SVG or PDF) or a clear high-resolution image and we will digitize it for embroidery or chenille.'],

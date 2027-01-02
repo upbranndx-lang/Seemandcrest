@@ -1,7 +1,7 @@
 const ITEMS = [
   'Proof approval before production',
   'Free size alteration',
-  'Card, bank transfer, or COD',
+  'Card or bank transfer',
   'Reply within 1 business day',
 ];
 

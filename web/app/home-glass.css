@@ -237,6 +237,7 @@ body { background: #F7F7F7; }
   grid-template-columns: 1fr;
   gap: 0;
 }
+.home-glass .hero-banner picture { position: absolute; inset: 0; }
 .home-glass .hero-banner-photo {
   position: absolute;
   inset: 0;
@@ -949,12 +950,22 @@ body { background: #F7F7F7; }
   .home-glass .review-grid:not(.review-carousel) { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .home-glass .hero.hero-banner { min-height: 750px; }
+  /* The phone photo is empty above the models: heading and lead go there, the rest sits below their faces. */
+  .home-glass .hero.hero-banner { min-height: 860px; }
+  .home-glass .hero-banner-photo { object-position: 50% 0%; }
   .home-glass .hero-banner-shade {
-    background: linear-gradient(180deg, rgba(20, 18, 16, 0) 24%, rgba(20, 18, 16, 0.72) 46%, rgba(20, 18, 16, 0.94) 100%);
+    background: linear-gradient(180deg, rgba(20, 18, 16, 0) 60%, rgba(20, 18, 16, 0.78) 74%, rgba(20, 18, 16, 0.94) 100%);
   }
-  .home-glass .hero-banner-copy { width: calc(100% - 28px); padding-bottom: 64px; }
-  .home-glass .hero-banner h1 { font-size: clamp(30px, 8.8vw, 40px); }
+  .home-glass .hero-banner-copy {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    width: calc(100% - 28px);
+    padding: 12px 0 28px;
+  }
+  .home-glass .hero-banner .hero-kicker { color: #4f4a42; }
+  .home-glass .hero-banner h1 { color: #141210; font-size: clamp(28px, 8.8vw, 40px); }
+  .home-glass .hero-banner .hero-lead { margin-bottom: auto; color: #3f3a34; line-height: 1.45; }
   .home-glass .hero-banner .hero-actions { display: grid; }
   .home-glass .hero-banner .hero-actions .btn { width: 100%; justify-content: center; }
   .home-glass .brand-chip { width: 156px; height: 92px; padding: 12px 14px; }

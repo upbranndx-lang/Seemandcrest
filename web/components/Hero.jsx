@@ -5,14 +5,17 @@ const DESIGN = '/design-your-own/varsity-jackets';
 export default function Hero() {
   return (
     <section className="hero hero-banner" id="top" aria-labelledby="hero-heading">
-      <img
-        className="hero-banner-photo"
-        src="/images/hero-banner.webp"
-        alt="Three people wearing green and black varsity jackets with a chenille F, white hoodies, and dark trousers"
-        width="1918"
-        height="930"
-        fetchPriority="high"
-      />
+      <picture>
+        <source media="(max-width: 640px)" srcSet="/images/seam&crest-hero-banner-mobile.webp" width="941" height="1672" />
+        <img
+          className="hero-banner-photo"
+          src="/images/hero-banner.webp"
+          alt="Three people wearing green and black varsity jackets with a chenille F over white hoodies"
+          width="1918"
+          height="930"
+          fetchPriority="high"
+        />
+      </picture>
       <div className="hero-banner-shade" aria-hidden="true" />
       <div className="hero-banner-copy wrap">
         <p className="hero-kicker">Seam &amp; Crest · Made to order</p>

@@ -11,7 +11,7 @@ const regions = new Intl.DisplayNames(['en'], { type: 'region' });
 const countries = getCountries().map((id) => ({
   id, name: regions.of(id), dial: `+${getCountryCallingCode(id)}`,
 })).sort((a, b) => a.name.localeCompare(b.name, 'en'));
-const payments = ['Cash on delivery', 'Bank transfer', 'Card'];
+const payments = ['Bank transfer', 'Card'];
 const empty = { name: '', phone: '', email: '', address: '', city: '', country: '' };
 
 function regionFor(country) {

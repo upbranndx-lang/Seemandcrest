@@ -27,6 +27,8 @@ const HELP = [
 const SOCIAL = [
   ['X', 'https://x.com/seamandcrest'],
   ['Instagram', 'https://www.instagram.com/seamandcrest/'],
+  ['Facebook', 'https://www.facebook.com/seamandcrest'],
+  ['YouTube', 'https://www.youtube.com/@Seamandcrest'],
   ['Reddit', 'https://www.reddit.com/user/Jaded-Way5298/'],
 ];
 
@@ -130,9 +132,6 @@ export default async function Footer() {
           </PayIcon>
           <PayIcon name="Bank transfer">
             <span>Bank transfer</span>
-          </PayIcon>
-          <PayIcon name="Cash on delivery">
-            <span>COD</span>
           </PayIcon>
         </div>
 
